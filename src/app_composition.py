@@ -3,6 +3,7 @@ import os
 from datetime import datetime
 from typing import List
 
+import dotenv
 from langchain_core.prompts import PromptTemplate
 
 from ragsuite.core.config import load_conf
@@ -15,14 +16,16 @@ from ragsuite.engine import RAGEngine
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+# The library reads secrets from the environment and never loads `.env` itself, so the
+# entry points do it here. Variables that are already set take precedence over the file.
+dotenv.load_dotenv()
+
 
 # Ensure imports could omit "src".
 # sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 
 def setup_langsmith(must: bool = False):
-    # `load_conf` loads `.env` into the environment, so the key is read from there.
-    load_conf()
     if not os.getenv("LANGCHAIN_API_KEY"):
         if must:
             err.log_and_raise(logger, ValueError("Must set up langchain API key"))

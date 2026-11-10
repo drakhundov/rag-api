@@ -3,12 +3,11 @@ from typing import List
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_core.embeddings import Embeddings
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
 from ragsuite.core.config import load_conf
 from ragsuite.core.ports import Splitter
 from ragsuite.core.types import QueryStr
+from ragsuite.embedding import DocumentEmbedder
 
 # TODO: cache which documents have been indexed etc.
 
@@ -22,19 +21,13 @@ class ChromaDocumentRetriever:
         docs: List[Document],
         text_splitter: Splitter,
         chroma_index_dir: str = None,
-        emb_model: Embeddings = None,
     ):
         logger.debug("Starting ChromaDocumentRetriever initialization")
         with load_conf() as conf:
             if chroma_index_dir is None:
                 chroma_index_dir = str(conf.paths.chroma_index_dir)
-            if emb_model is None:
-                emb_model = HuggingFaceEndpointEmbeddings(
-                    model=conf.models.emb_model_name,
-                    huggingfacehub_api_token=conf.hf_token.get_secret_value(),
-                )
         self.persist_dir = chroma_index_dir
-        self.emb_model = emb_model
+        self.emb_model = DocumentEmbedder()
         self.text_splitter = text_splitter
         self.vs = None
         self._initialize_index(docs)

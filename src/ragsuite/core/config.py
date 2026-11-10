@@ -1,20 +1,17 @@
-"""This module deals with .env (API TOKENS) and configuration (prompt templates, paths)."""
+"""This module deals with configuration (paths, embedder, prompt templates). Secrets live in `credentials.py`."""
 
 import json
 import logging
+import logging.handlers
 import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-import dotenv
-from pydantic import SecretStr
-
 from ragsuite.utilities import err, string
 
 logger: logging.Logger = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True)
 class _PromptTemplateConfig:
@@ -42,9 +39,15 @@ class _Paths:
 
 
 @dataclass(frozen=True)
+class _EmbedderConfig:
+    provider: str
+    model_name: str
+
+
+@dataclass(frozen=True)
 class _Config:
-    llm_api_key: SecretStr
     paths: _Paths
+    embedder: _EmbedderConfig
     prompt_templ_lst: _PromptTemplateList
 
     def __enter__(self):
@@ -52,6 +55,27 @@ class _Config:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         pass
+
+
+def _configure_logging(logs_dir: Path) -> None:
+    """
+    Attach a rotating file handler to the `ragsuite` logger namespace so every
+    `logging.getLogger(__name__)` call in the package (all named `ragsuite.*`)
+    propagates up and actually gets written somewhere.
+    """
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    ragsuite_logger = logging.getLogger("ragsuite")
+    if ragsuite_logger.handlers:
+        # Already configured (e.g. `load_conf` was reloaded after a cache clear).
+        return
+    ragsuite_logger.setLevel(logging.DEBUG)
+    handler = logging.handlers.RotatingFileHandler(
+        logs_dir / "ragsuite.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+    )
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    )
+    ragsuite_logger.addHandler(handler)
 
 
 # `lru_cache` caches function output values, so that
@@ -68,15 +92,6 @@ def load_conf() -> _Config:
         # Thus, we need the 4th parent (0-indexed, so parents[3]).
         proj_dir = Path(__file__).resolve().parents[3]
         print(f"Project directory: {proj_dir}")
-    # Load variables from the '.env' file.
-    envfpath = proj_dir / ".env"
-    if not os.path.exists(envfpath):
-        err.log_and_raise(logger, FileNotFoundError(f"File `{envfpath}` does not exist."))
-    dotenv.load_dotenv(proj_dir / ".env", override=False)
-
-    if (llm_api_key := os.getenv("LLM_API_KEY")) is None:
-        err.log_and_raise(logger, ValueError("You must define an LLM_API_KEY in the `.env` file."))
-
     if not os.path.exists(proj_dir / "config.json"):
         err.log_and_raise(
             logger, FileNotFoundError(f"File `{proj_dir / 'config.json'}` does not exist.")
@@ -95,6 +110,11 @@ def load_conf() -> _Config:
         sessions_dir=Path(resolved["SESSIONS_DIR"]).resolve(),
         router_url=resolved["ROUTER_URL"],
     )
+    embedder = _EmbedderConfig(
+        provider=resolved["EMBEDDER"]["PROVIDER"],
+        model_name=resolved["EMBEDDER"]["MODEL_NAME"],
+    )
+    _configure_logging(paths.logs_dir)
     prompt_templ_lst = _PromptTemplateList(
         system=_PromptTemplateConfig(
             input_variables=resolved["PROMPT_TEMPLATES"]["SYSTEM"]["INPUT_VARIABLES"],
@@ -128,8 +148,8 @@ def load_conf() -> _Config:
         ),
     )
     return _Config(
-        llm_api_key=SecretStr(llm_api_key),
         paths=paths,
+        embedder=embedder,
         prompt_templ_lst=prompt_templ_lst
     )
 

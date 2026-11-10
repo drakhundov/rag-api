@@ -4,6 +4,10 @@
     "LOGS_DIR": "${PROJ_DIR}/logs",
     "SESSIONS_DIR": "${PROJ_DIR}/sessions",
     "ROUTER_URL": "https://router.huggingface.co/v1",
+    "EMBEDDER": {
+        "PROVIDER": "huggingface-endpoint",
+        "MODEL_NAME": "sentence-transformers/all-MiniLM-L6-v2"
+    },
     "PROMPT_TEMPLATES": {
         "SYSTEM": {
             "INPUT_VARIABLES": [

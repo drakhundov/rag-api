@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from ragsuite.core.config import load_conf
+from ragsuite.core.credentials import get_secret
 from ragsuite.store import SessionStore
 from ragsuite.core.types import QueryStr, ResponseStr
 from ragsuite.utilities import err
@@ -22,10 +23,11 @@ class OpenAIClient(Runnable):
     def __init__(self, model_name: Literal["20b"] | Literal["120b"], api_key: SecretStr | None = None):
         logger.debug("Starting OpenAIClient initialization")
         if api_key is None:
-            with load_conf() as conf:
-                api_key = conf.llm_api_key
+            api_key = get_secret("OPENAI_API_KEY")
+        with load_conf() as conf:
+            router_url = conf.paths.router_url
         self._llm_model = ChatOpenAI(
-            model=model_name, base_url=conf.paths.router_url, api_key=api_key
+            model=model_name, base_url=router_url, api_key=api_key
         )
         self.session_store = SessionStore(svc_id="openai-client")
         logger.debug("OpenAIClient initialized")

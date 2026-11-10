@@ -14,8 +14,6 @@ def with_temp_conf(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with open(os.path.join(PROJ_DIR, "config.json")) as settings_f:
         (tmp_path / "config.json").write_text(settings_f.read())
-    with open(os.path.join(PROJ_DIR, ".env")) as env_f:
-        (tmp_path / ".env").write_text(env_f.read())
     yield tmp_path
 
 
