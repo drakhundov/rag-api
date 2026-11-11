@@ -36,7 +36,7 @@ def test_path_resolution(with_temp_conf):
 
     assert conf.paths.cache_dir.is_absolute()
     assert conf.paths.chroma_index_dir.is_absolute()
-    assert conf.paths.router_url.startswith("http")
+    assert conf.llm.base_url.startswith("http")
 
 
 def test_config_load_no_env(monkeypatch):

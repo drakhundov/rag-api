@@ -1,5 +1,5 @@
 import logging
-from typing import List, Literal
+from typing import List
 
 from langchain_core.documents import Document
 from langchain_core.language_models.base import LanguageModelInput
@@ -20,14 +20,23 @@ logger: logging.Logger = logging.getLogger(__name__)
 # Interface: ports/LLMClient
 class OpenAIClient(Runnable):
     """Client for OpenAI-compatible models."""
-    def __init__(self, model_name: Literal["20b"] | Literal["120b"], api_key: SecretStr | None = None):
+    def __init__(self, model_name: str | None = None, api_key: SecretStr | None = None):
+        """
+        Args:
+            model_name:
+                full model name (e.g. "openai/gpt-oss-120b"). None uses the one from the configuration.
+            api_key:
+                None reads OPENAI_API_KEY from the environment.
+        """
         logger.debug("Starting OpenAIClient initialization")
         if api_key is None:
             api_key = get_secret("OPENAI_API_KEY")
         with load_conf() as conf:
-            router_url = conf.paths.router_url
+            if model_name is None:
+                model_name = conf.llm.model_name
+            base_url = conf.llm.base_url
         self._llm_model = ChatOpenAI(
-            model=model_name, base_url=router_url, api_key=api_key
+            model=model_name, base_url=base_url, api_key=api_key
         )
         self.session_store = SessionStore(svc_id="openai-client")
         logger.debug("OpenAIClient initialized")

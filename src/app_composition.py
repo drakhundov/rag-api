@@ -74,7 +74,8 @@ def build_rag_engine(filepaths: List[str], chroma_index_dir: str | None = None) 
         text_splitter=SemanticTextSplitter(),  # Use default config.
         chroma_index_dir=chroma_index_dir,
     )
-    chat_model = OpenAIClient(model_name="20b")
+    # Use default LLM configuration (model name).
+    chat_model = OpenAIClient()
     with load_conf() as conf:
         sys_prompt_template = PromptTemplate(
             input_variables=conf.prompt_templ_lst.system.input_variables,

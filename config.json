@@ -3,7 +3,10 @@
     "CHROMA_INDEX_DIR": "${CACHE_DIR}/chroma_index",
     "LOGS_DIR": "${PROJ_DIR}/logs",
     "SESSIONS_DIR": "${PROJ_DIR}/sessions",
-    "ROUTER_URL": "https://router.huggingface.co/v1",
+    "LLM": {
+        "MODEL_NAME": "openai/gpt-oss-20b",
+        "BASE_URL": "https://router.huggingface.co/v1"
+    },
     "EMBEDDER": {
         "PROVIDER": "huggingface-endpoint",
         "MODEL_NAME": "sentence-transformers/all-MiniLM-L6-v2"

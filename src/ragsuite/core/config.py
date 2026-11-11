@@ -35,7 +35,13 @@ class _Paths:
     chroma_index_dir: Path
     logs_dir: Path
     sessions_dir: Path
-    router_url: str
+
+
+@dataclass(frozen=True)
+class _LLMConfig:
+    model_name: str
+    # Endpoint of an OpenAI-compatible API (HF router, OpenRouter, a local server, ...).
+    base_url: str
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class _EmbedderConfig:
 @dataclass(frozen=True)
 class _Config:
     paths: _Paths
+    llm: _LLMConfig
     embedder: _EmbedderConfig
     prompt_templ_lst: _PromptTemplateList
 
@@ -108,7 +115,10 @@ def load_conf() -> _Config:
         chroma_index_dir=Path(resolved["CHROMA_INDEX_DIR"]).resolve(),
         logs_dir=Path(resolved["LOGS_DIR"]).resolve(),
         sessions_dir=Path(resolved["SESSIONS_DIR"]).resolve(),
-        router_url=resolved["ROUTER_URL"],
+    )
+    llm = _LLMConfig(
+        model_name=resolved["LLM"]["MODEL_NAME"],
+        base_url=resolved["LLM"]["BASE_URL"],
     )
     embedder = _EmbedderConfig(
         provider=resolved["EMBEDDER"]["PROVIDER"],
@@ -149,6 +159,7 @@ def load_conf() -> _Config:
     )
     return _Config(
         paths=paths,
+        llm=llm,
         embedder=embedder,
         prompt_templ_lst=prompt_templ_lst
     )
