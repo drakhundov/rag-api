@@ -49,9 +49,15 @@ class JSONDiskStore:
             # * timestamp down to the microsecond to prevent collision overwrites.
             data_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
+        # * Serialize fully in memory first: if the data contains a non-JSON-serializable
+        # * object, TypeError is raised here, before any file is created. Streaming with
+        # * json.dump() would leave a truncated, unreadable file behind (and mode "x"
+        # * would then block any retry for the same data_id).
+        payload = json.dumps(data, ensure_ascii=False, indent=4)
+
         data_fpath = self.construct_path(data_id)
         with open(data_fpath, "x", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=4)
+            handle.write(payload)
 
     def load(self, data_id: str) -> Dict[str, Any]:
         """
