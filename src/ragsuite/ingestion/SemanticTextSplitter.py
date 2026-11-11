@@ -1,5 +1,6 @@
 """Splits text based on windowed (left margin + right margin) cosine similarity."""
 import logging
+from datetime import datetime
 from typing import List, Dict, Tuple
 import re
 import os
@@ -8,7 +9,7 @@ import numpy as np
 from langchain_core.documents import Document
 
 from ragsuite.core.types import SemanticTextSplitterConfig
-from ragsuite.store import CacheStore
+from ragsuite.store import CacheStore, SessionStore
 from ragsuite.utilities import docutils, err, vector
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -44,6 +45,7 @@ class SemanticTextSplitter:
         )
 
         self.cached_splits_mng = CacheStore(svc_id="semantic-text-splitter")
+        self.session_store = SessionStore(svc_id="semantic-text-splitter")
 
         logger.debug("SemanticTextSplitter initialized")
 
@@ -113,28 +115,27 @@ class SemanticTextSplitter:
             payload = {"conf": self.get_conf(), "doc": self._serialize_docs(doc_splits)}
             self.cached_splits_mng.set(
                 cache_key=os.path.join("cached_splits", doc_hash),
-                data={"splitter": payload}
+                data=payload
             )
-        self.session_store.dump(session_data={"splits": all_chunks})
+        self.session_store.record(
+            session_data={"splits": self._serialize_docs(all_chunks)},
+            session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
+        )
         return all_chunks
 
     def retrieve_split_from_cache(
         self, doc: Document, conf: Dict
-    ) -> Tuple[bool, List[Document]]:
+    ) -> Tuple[bool, Dict]:
         doc_hash = docutils.compute_doc_hash(doc)
-        try:
-            cached_splits = self.cached_splits_mng.get(
-                cache_key=os.path.join("cached_splits", doc_hash)
-            )
-            for k, v in conf.items():
-                if cached_splits.get(k) != v:
-                    return False, []
-            return True, {
-                **cached_splits,
-                "splits": self._deserialize_docs(cached_splits.get("doc", [])),
-            }
-        except FileNotFoundError:
-            return False, []
+        hit, cached = self.cached_splits_mng.get(
+            cache_key=os.path.join("cached_splits", doc_hash)
+        )
+        if not hit or cached is None or cached.get("conf") != conf:
+            return False, {}
+        return True, {
+            **cached,
+            "splits": self._deserialize_docs(cached.get("doc", [])),
+        }
 
     @staticmethod
     def _serialize_docs(docs: List[Document]) -> List[Dict]:

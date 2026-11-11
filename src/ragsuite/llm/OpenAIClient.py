@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 from typing import List
 
 from langchain_core.documents import Document
@@ -47,7 +48,10 @@ class OpenAIClient(Runnable):
         logger.debug(f"Generating the answer for query: {query}")
         chain = prompt_templ | self._llm_model
         response = chain.invoke({"query": query, "context": context}).content
-        self.session_store.record({"response": response}, )
+        self.session_store.record(
+            {"response": response},
+            session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
+        )
         if isinstance(response, str):
             return ResponseStr(response)
         elif isinstance(response, list):

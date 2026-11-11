@@ -1,18 +1,19 @@
 """Determines which translation techniques to use and combines its decision into a single TranslationRoute object."""
 
 import logging
+from datetime import datetime
 from typing import List
 
 from ragsuite.core.ports import LLMClient
-from ragsuite.query_translation.query_translators import (
+from ragsuite.query_translation import (
     MultiQueryTranslator,
     HyDETranslator,
     IdentityTranslator,
     StepBackTranslator,
     DecompositionTranslator,
 )
-from ragsuite.routing import HeuristicAnalyzer
-from ragsuite.engine import SessionStore
+from .HeuristicAnalyzer import HeuristicAnalyzer
+from ragsuite.store import SessionStore
 from ragsuite.core.types import (
     QueryStr,
     QueryList,
@@ -103,5 +104,8 @@ class HeuristicRouter:
         ]
         for translator in self.translators:
             self.qlist.extend(translator.translate(self.ctx))
-        self.session_store.dump(session_data=self.qlist.to_dict())
+        self.session_store.record(
+            session_data=self.qlist.to_dict(),
+            session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
+        )
         return self.qlist

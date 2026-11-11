@@ -55,13 +55,14 @@ class FileSystemReader:
             Returns:
                 list of LangChain Document objects.
             """
-        if flst is None and dlist is None:
+        if flst is None and dlst is None:
             err.log_and_raise(
                 logger,
                 ValueError("Must provide a list of file paths or directories to parse"),
             )
         # flst is used accross loading, where subfiles from dlst are put into flst.
         flst = [] if flst is None else flst
+        dlst = [] if dlst is None else dlst
         # First, add files from dlst to the list, next parse all files.
         q = deque()
         q.extend([os.path.join(dpath, child) for dpath in dlst for child in os.listdir(dpath)])

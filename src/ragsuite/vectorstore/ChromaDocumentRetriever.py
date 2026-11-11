@@ -38,7 +38,7 @@ class ChromaDocumentRetriever:
         if self.vs is not None:
             return
         logger.debug("Loading index")
-        chunks = self.text_splitter.split_documents(docs)
+        chunks = self.text_splitter.split(docs)
         self.vs = Chroma.from_documents(
             chunks, self.emb_model, persist_directory=self.persist_dir
         )
@@ -50,7 +50,7 @@ class ChromaDocumentRetriever:
     def add_docs(self, docs: List[Document], do_split: bool = False):
         logger.debug(f"Adding {len(docs)} documents to the retriever")
         if do_split:
-            docs = self.text_splitter.split_documents(docs)
+            docs = self.text_splitter.split(docs)
         self.vs.add_documents(docs)
         if callable(getattr(self.vs, "persist", None)):
             self.vs.persist()
