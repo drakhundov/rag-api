@@ -16,3 +16,7 @@ chainlit.md
 logs/
 sessions/
 *.ipynb
+.vscode/
+.claudeignore
+*.swp
+CLAUDE.md
