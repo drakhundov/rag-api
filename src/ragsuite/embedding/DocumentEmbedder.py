@@ -86,13 +86,19 @@ class DocumentEmbedder(Embeddings):
             hit, cached = self._cache.get(cache_key=cache_key)
             if hit and cached is not None:
                 embs[i] = cached["embedding"]
-        # Only send the texts that weren't cached to the backend.
-        missing_indices = [i for i, emb in enumerate(embs) if emb is None]
-        if missing_indices:
-            new_embs = self._backend.embed_documents([texts[i] for i in missing_indices])
-            for i, emb in zip(missing_indices, new_embs):
-                embs[i] = emb
-                self._cache.set(cache_key=cache_keys[i], data={"embedding": emb})
+        # Only send the texts that weren't cached to the backend, each distinct text once:
+        # repeated texts (e.g. a PDF's page headers) share one embedding and one cache entry.
+        missing: Dict[str, List[int]] = {}
+        for i, emb in enumerate(embs):
+            if emb is None:
+                missing.setdefault(cache_keys[i], []).append(i)
+        if missing:
+            first_indices = [indices[0] for indices in missing.values()]
+            new_embs = self._backend.embed_documents([texts[i] for i in first_indices])
+            for (cache_key, indices), emb in zip(missing.items(), new_embs):
+                for i in indices:
+                    embs[i] = emb
+                self._cache.set(cache_key=cache_key, data={"embedding": emb})
         return embs
 
     def embed_query(self, text: str) -> List[float]:
