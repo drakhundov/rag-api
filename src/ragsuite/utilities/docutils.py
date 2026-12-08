@@ -1,5 +1,4 @@
-from json import dumps, loads
-from typing import List
+from typing import Dict, List
 
 from langchain_core.documents import Document
 
@@ -7,9 +6,11 @@ from ragsuite.utilities import hashing
 
 
 def get_unique_union(docs: List[Document]) -> List[Document]:
-    flattened = [dumps(doc) for doc in docs]
-    unique_docs = list(set(flattened))
-    return [loads(doc) for doc in unique_docs]
+    """Drops duplicate documents (same content and metadata), keeping the first occurrence in order."""
+    unique: Dict[str, Document] = {}
+    for doc in docs:
+        unique.setdefault(compute_doc_hash(doc), doc)
+    return list(unique.values())
 
 
 def compute_doc_hash(doc: Document) -> str:
