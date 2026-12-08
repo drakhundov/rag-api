@@ -58,6 +58,9 @@ class HeuristicRouter:
 
     def build_route(self):
         logger.debug("Routing the query...")
+        if self.route_constructed:
+            logger.debug("Route already built: %s", self.qlist.route)
+            return
         # Figure out the pipeline.
         q = self.ctx.query
         text: QueryStr = QueryStr(normalize_input(q))
@@ -91,14 +94,15 @@ class HeuristicRouter:
             err.log_and_raise(
                 logger, ValueError("`method` must be an instance of TranslationMethod Enum.")
             )
-        self.qlist.route.append(method)
+        # add_step rejects a method that is already in the route (it would run twice).
+        self.qlist.add_step(method)
 
     def run_route(self) -> QueryList:
         """Execute the route."""
         logger.debug("Running the constructed route...")
         if not self.route_constructed:
             err.log_and_raise(
-                logger, RuntimeError("Route hasn't been constructed yet. Call `route()` first.")
+                logger, RuntimeError("Route hasn't been constructed yet. Call `build_route()` first.")
             )
         self.translators: List = [
             self.translator_map[method] for method in self.qlist.route

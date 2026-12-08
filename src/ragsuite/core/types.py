@@ -79,7 +79,8 @@ class QueryList:
         return {
             "original_query": self.original_query,
             "queries": self.queries,
-            "route": self.route
+            # Enum members aren't JSON-serializable; store their values.
+            "route": [method.value for method in self.route]
         }
 
     def add_step(self, method: TranslationMethod):

@@ -47,7 +47,7 @@ class RAGEngine:
             top_k = self.top_k
         logger.debug(f"Generating answer for query: {query}")
         router = HeuristicRouter(
-            ctx=TranslationContext(
+            config=TranslationContext(
                 query=query, quantity=self.quantity, max_tokens=self.hyde_max_tokens
             ),
             chat_model=self.chat_model
