@@ -1,6 +1,6 @@
 import logging
 import tempfile
-from typing import List
+from typing import Dict, List
 
 import anyio
 
@@ -40,22 +40,35 @@ def end():
         index_dir.cleanup()
 
 
-def _index_files(filepaths: List[str], rag_svc: RAGEngine | None, index_dir: str) -> RAGEngine:
+def _load_uploads(uploads: Dict[str, str]) -> List:
+    """
+    Loads the uploaded files ({stored path: original name}). Chainlit stores uploads under
+    random names, so each document's source is set back to the name the user uploaded,
+    which is what the answer should cite.
+    """
+    docs = FileSystemReader().load(list(uploads))
+    for doc in docs:
+        doc.metadata["source"] = uploads.get(doc.metadata.get("source"), doc.metadata.get("source"))
+    return docs
+
+
+def _index_files(uploads: Dict[str, str], rag_svc: RAGEngine | None, index_dir: str) -> RAGEngine:
     """Builds the chat's engine on the first upload; afterwards adds documents to its index."""
+    docs = _load_uploads(uploads)
     if rag_svc is None:
-        return build_rag_engine(filepaths, chroma_index_dir=index_dir)
-    rag_svc.doc_retriever.add_docs(FileSystemReader().load(filepaths), do_split=True)
+        return build_rag_engine(docs=docs, chroma_index_dir=index_dir)
+    rag_svc.doc_retriever.add_docs(docs, do_split=True)
     return rag_svc
 
 
 @cl.on_message
 async def on_message(msg: cl.Message):
-    filepaths = [el.path for el in msg.elements if getattr(el, "path", None)]
-    if filepaths:
+    uploads = {el.path: el.name for el in msg.elements if getattr(el, "path", None)}
+    if uploads:
         try:
             rag_svc = await anyio.to_thread.run_sync(
                 _index_files,
-                filepaths,
+                uploads,
                 cl.user_session.get("rag_engine"),
                 cl.user_session.get("index_dir").name,
             )
@@ -64,7 +77,7 @@ async def on_message(msg: cl.Message):
             await cl.Message(f"Couldn't index the uploaded files: {e}").send()
             return
         cl.user_session.set("rag_engine", rag_svc)
-        names = ", ".join(el.name for el in msg.elements if getattr(el, "path", None))
+        names = ", ".join(uploads.values())
         await cl.Message(f"Indexed: {names}").send()
 
     text = msg.content.strip()

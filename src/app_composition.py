@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import List
 
 import dotenv
+from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
 
 from ragsuite.core.config import load_conf
@@ -59,16 +60,23 @@ def init_logs() -> logging.Logger:
 
 
 @cli.with_temp_message(message="Building RAG Engine...")
-def build_rag_engine(filepaths: List[str], chroma_index_dir: str | None = None) -> RAGEngine:
+def build_rag_engine(
+    filepaths: List[str] | None = None,
+    chroma_index_dir: str | None = None,
+    docs: List[Document] | None = None,
+) -> RAGEngine:
     """
     Args:
         filepaths:
-            documents to index before answering.
+            documents to load and index before answering.
         chroma_index_dir:
             where to keep the vector index. None uses the default directory from the configuration.
+        docs:
+            already loaded documents to index (e.g. uploads whose metadata the caller adjusted).
     """
-    doc_loader = FileSystemReader()
-    loaded_docs = doc_loader.load(filepaths)
+    loaded_docs = list(docs or [])
+    if filepaths:
+        loaded_docs.extend(FileSystemReader().load(filepaths))
     doc_retriever = ChromaDocumentRetriever(
         docs=loaded_docs,
         text_splitter=SemanticTextSplitter(),  # Use default config.
