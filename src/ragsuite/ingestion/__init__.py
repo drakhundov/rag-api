@@ -21,4 +21,5 @@ __all__ = [
     "MdFormat",
     "HtmlFormat",
     "PdfFormat",
+    "SemanticTextSplitter",
 ]

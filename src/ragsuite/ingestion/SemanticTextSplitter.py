@@ -3,7 +3,6 @@ import logging
 from datetime import datetime
 from typing import List, Dict, Tuple
 import re
-import os
 
 import numpy as np
 from langchain_core.documents import Document
@@ -11,12 +10,9 @@ from langchain_core.documents import Document
 from ragsuite.core.config import load_conf
 from ragsuite.core.types import SemanticTextSplitterConfig
 from ragsuite.store import CacheStore, SessionStore
-from ragsuite.utilities import docutils, err, vector
+from ragsuite.utilities import docutils, err, hashing, vector
 
 logger: logging.Logger = logging.getLogger(__name__)
-
-
-# ! BUG: Caching does not account for configuration.
 
 
 # Interface: ports/Splitter
@@ -78,7 +74,7 @@ class SemanticTextSplitter:
         all_chunks: List[Document] = []
         for doc in docs:
             # * Try to retrieve chunks from cache in case they were split before.
-            hit, cached_data = self.retrieve_split_from_cache(doc, self.config.to_dict())
+            hit, cached_data = self.retrieve_split_from_cache(doc)
             if hit:
                 cached_splits = cached_data["splits"]
                 all_chunks.extend(cached_splits)
@@ -93,13 +89,10 @@ class SemanticTextSplitter:
 
             # Build local context windows per sentence and embed.
             windowed = self.windowed_concat(sentences, self.bufsz)
-            embs_lst = vector.embed_texts(windowed)  # TODO write an embedder
+            embs_lst = vector.embed_texts(windowed)
 
             # Calculate distances between adjacent windows.
-            distances: List[float] = []
-            for i in range(embs_lst.shape[0] - 1):
-                d = 1.0 - self.calc_cosine_similarity(embs_lst[i], embs_lst[i + 1])
-                distances.append(float(d))
+            distances: List[float] = vector.calc_pairwise_semantic_distances(embs_lst)
             if not distances:
                 all_chunks.append(doc)
                 continue
@@ -126,26 +119,24 @@ class SemanticTextSplitter:
                     )
                 )
             all_chunks.extend(doc_splits)
-            doc_hash = docutils.compute_doc_hash(doc)
-            payload = {"conf": self.get_conf(), "doc": self._serialize_docs(doc_splits)}
-            self.cached_splits_mng.set(
-                cache_key=os.path.join("cached_splits", doc_hash),
-                data=payload
-            )
+            payload = {"conf": self.config.to_dict(), "doc": self._serialize_docs(doc_splits)}
+            self.cached_splits_mng.set(cache_key=self._cache_key(doc), data=payload)
         self.session_store.record(
             session_data={"splits": self._serialize_docs(all_chunks)},
             session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
         )
         return all_chunks
 
-    def retrieve_split_from_cache(
-        self, doc: Document, conf: Dict
-    ) -> Tuple[bool, Dict]:
-        doc_hash = docutils.compute_doc_hash(doc)
-        hit, cached = self.cached_splits_mng.get(
-            cache_key=os.path.join("cached_splits", doc_hash)
-        )
-        if not hit or cached is None or cached.get("conf") != conf:
+    def _cache_key(self, doc: Document) -> str:
+        """
+        The splits depend on the document and on the configuration, so both go into the key:
+        changing the configuration then misses the cache instead of hitting stale splits.
+        """
+        return hashing.compute_hash([docutils.compute_doc_hash(doc), self.config.to_dict()])
+
+    def retrieve_split_from_cache(self, doc: Document) -> Tuple[bool, Dict]:
+        hit, cached = self.cached_splits_mng.get(cache_key=self._cache_key(doc))
+        if not hit or cached is None or cached.get("conf") != self.config.to_dict():
             return False, {}
         return True, {
             **cached,
@@ -179,7 +170,8 @@ class SemanticTextSplitter:
                     meta["parent_id"] = meta[k]
                     break
             else:
-                meta["parent_id"] = id(parent)
+                # Stable across runs (unlike id(parent)), since splits are cached on disk.
+                meta["parent_id"] = docutils.compute_doc_hash(parent)
         meta["chunk_index"] = chunk_index
         return meta
 
@@ -251,7 +243,3 @@ class SemanticTextSplitter:
             end = min(n, i + bufsz + 1)
             windowed.append(" ".join(sentences[start:end]))
         return windowed
-
-    @staticmethod
-    def calc_cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:
-        return float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
