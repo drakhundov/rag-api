@@ -1,6 +1,6 @@
 import argparse
 import sys
-from functools import lru_cache
+from functools import lru_cache, wraps
 from typing import Sequence, Callable
 
 
@@ -29,11 +29,10 @@ def with_temp_message(message: str) -> Callable:
     """Decorator to show a temporary message while executing a function."""
 
     def decorator(func: Callable) -> Callable:
+        @wraps(func)
         def wrapper(*args, **kwargs):
-            print(f"\r{message}", end="", flush=True)
-            result = func(*args, **kwargs)
-            print("\r\033[K", end="", flush=True)
-            return result
+            with TempMsg(message):
+                return func(*args, **kwargs)
 
         return wrapper
 
@@ -41,8 +40,15 @@ def with_temp_message(message: str) -> Callable:
 
 
 class TempMsg:
-    def __enter__(self, msg: str):
-        print(f"\r{msg}", end="", flush=True)
+    """Context manager that shows `msg` while the block runs, then clears the line."""
+
+    def __init__(self, msg: str):
+        self.msg = msg
+
+    def __enter__(self):
+        print(f"\r{self.msg}", end="", flush=True)
+        return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        # Cleared even when the block raises, so the message doesn't stick to the next output.
         print("\r\033[K", end="", flush=True)
