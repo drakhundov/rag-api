@@ -71,18 +71,18 @@ class CacheStore:
     def get(self, cache_key: str) -> Tuple[bool, Dict[str, Any] | None]:
         try:
             filepath = self.local_disk_store.construct_path(cache_key)
-            if os.path.exists(filepath):
-                t = time.time() - os.path.getmtime(filepath)
-                if t > self.ttl_seconds:
-                    logger.debug("Cache cache_key=%s expired. File age: %s", cache_key, t)
-                    os.remove(filepath)
-                    return False, None
+            t = time.time() - os.path.getmtime(filepath)
+            if t > self.ttl_seconds:
+                logger.debug("Cache cache_key=%s expired. File age: %s", cache_key, t)
+                os.remove(filepath)
+                return False, None
 
             loaded_cache = self.local_disk_store.load(cache_key)
             return True, loaded_cache
 
         except FileNotFoundError as e:
-            logger.warning("Cache not found: %s", e.filename)
+            # A miss is the normal case for new data, not a problem worth a warning.
+            logger.debug("Cache miss: %s", cache_key)
         except PermissionError as e:
             logger.exception("Don't have permission for: %s %s", e.filename, e.strerror)
         except OSError as e:
@@ -97,7 +97,9 @@ class CacheStore:
     def retrieve_all_cache(self) -> Tuple[bool, Dict[str, Any] | None]:
         all_caches = {}
         for cache_file in os.listdir(os.path.join(self._get_base_cache_dir(), self.svc_id)):
-            cache_key = os.path.splitext(cache_file)[0]
+            cache_key, ext = os.path.splitext(cache_file)
+            if ext != ".json":
+                continue
             is_success, cache_data = self.get(cache_key)
             if is_success:
                 all_caches[cache_key] = cache_data
