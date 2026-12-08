@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "rag-ai-agent"
 version = "0.1.0"
@@ -227,3 +231,7 @@ dependencies = [
     "zstandard==0.25.0",
 ]
 
+# Only the library is packaged; src/app*.py are the application's entry points.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ragsuite*"]
