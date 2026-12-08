@@ -30,9 +30,6 @@ class CacheStore:
     — collisions
     """
 
-    # Cache expires within Time-To-Live seconds.
-    TTL_SECONDS = 88600
-
     def __init__(self, svc_id: str):
         """Initialized by each service individually."""
         self.local_disk_store = JSONDiskStore(
@@ -40,6 +37,9 @@ class CacheStore:
             svc_id
         )
         self.svc_id = svc_id
+        # Cache expires within Time-To-Live seconds.
+        with load_conf() as conf:
+            self.ttl_seconds = conf.cache.ttl_seconds
 
     @staticmethod
     def _get_base_cache_dir() -> Path:
@@ -73,7 +73,7 @@ class CacheStore:
             filepath = self.local_disk_store.construct_path(cache_key)
             if os.path.exists(filepath):
                 t = time.time() - os.path.getmtime(filepath)
-                if t > CacheStore.TTL_SECONDS:
+                if t > self.ttl_seconds:
                     logger.debug("Cache cache_key=%s expired. File age: %s", cache_key, t)
                     os.remove(filepath)
                     return False, None

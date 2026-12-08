@@ -1,4 +1,4 @@
-"""This module deals with configuration (paths, embedder, prompt templates). Secrets live in `credentials.py`."""
+"""This module deals with configuration (paths, LLM, embedder, pipeline parameters, prompt templates). Secrets live in `credentials.py`."""
 
 import json
 import logging
@@ -51,10 +51,46 @@ class _EmbedderConfig:
 
 
 @dataclass(frozen=True)
+class _CacheConfig:
+    ttl_seconds: int
+
+
+@dataclass(frozen=True)
+class _SplitterConfig:
+    # How many neighbouring sentences (on each side) form a sentence's context window.
+    buffer_size: int
+    # Percentile (0-100) of adjacent-window distances above which the text is split.
+    breakpoint_percentile: float
+
+
+@dataclass(frozen=True)
+class _RouterConfig:
+    # Queries with at most this many words count as short (no multi-query).
+    short_query_max_words: int
+    # How many queries a translator generates (multi-query, decomposition, step-back).
+    quantity: int
+    # Length limit of the hypothetical passage HyDE generates.
+    hyde_max_tokens: int
+
+
+@dataclass(frozen=True)
+class _RetrievalConfig:
+    # Documents retrieved per query.
+    top_k: int
+    # Documents kept after reciprocal rank fusion, and its k constant.
+    rrf_top_k: int
+    rrf_k: int
+
+
+@dataclass(frozen=True)
 class _Config:
     paths: _Paths
     llm: _LLMConfig
     embedder: _EmbedderConfig
+    cache: _CacheConfig
+    splitter: _SplitterConfig
+    router: _RouterConfig
+    retrieval: _RetrievalConfig
     prompt_templ_lst: _PromptTemplateList
 
     def __enter__(self):
@@ -98,7 +134,6 @@ def load_conf() -> _Config:
         # This file's path: PROJ_DIR/src/ragsuite/core/config.py
         # Thus, we need the 4th parent (0-indexed, so parents[3]).
         proj_dir = Path(__file__).resolve().parents[3]
-        print(f"Project directory: {proj_dir}")
     if not os.path.exists(proj_dir / "config.json"):
         err.log_and_raise(
             logger, FileNotFoundError(f"File `{proj_dir / 'config.json'}` does not exist.")
@@ -124,7 +159,23 @@ def load_conf() -> _Config:
         provider=resolved["EMBEDDER"]["PROVIDER"],
         model_name=resolved["EMBEDDER"]["MODEL_NAME"],
     )
+    cache = _CacheConfig(ttl_seconds=resolved["CACHE"]["TTL_SECONDS"])
+    splitter = _SplitterConfig(
+        buffer_size=resolved["SPLITTER"]["BUFFER_SIZE"],
+        breakpoint_percentile=resolved["SPLITTER"]["BREAKPOINT_PERCENTILE"],
+    )
+    router = _RouterConfig(
+        short_query_max_words=resolved["ROUTER"]["SHORT_QUERY_MAX_WORDS"],
+        quantity=resolved["ROUTER"]["QUANTITY"],
+        hyde_max_tokens=resolved["ROUTER"]["HYDE_MAX_TOKENS"],
+    )
+    retrieval = _RetrievalConfig(
+        top_k=resolved["RETRIEVAL"]["TOP_K"],
+        rrf_top_k=resolved["RETRIEVAL"]["RRF_TOP_K"],
+        rrf_k=resolved["RETRIEVAL"]["RRF_K"],
+    )
     _configure_logging(paths.logs_dir)
+    logger.debug("Configuration loaded (project directory: %s)", proj_dir)
     prompt_templ_lst = _PromptTemplateList(
         system=_PromptTemplateConfig(
             input_variables=resolved["PROMPT_TEMPLATES"]["SYSTEM"]["INPUT_VARIABLES"],
@@ -161,6 +212,10 @@ def load_conf() -> _Config:
         paths=paths,
         llm=llm,
         embedder=embedder,
+        cache=cache,
+        splitter=splitter,
+        router=router,
+        retrieval=retrieval,
         prompt_templ_lst=prompt_templ_lst
     )
 

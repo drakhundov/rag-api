@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 from typing import List
 
+from ragsuite.core.config import load_conf
 from ragsuite.core.ports import LLMClient
 from ragsuite.query_translation import (
     MultiQueryTranslator,
@@ -60,11 +61,11 @@ class HeuristicRouter:
         # Figure out the pipeline.
         q = self.ctx.query
         text: QueryStr = QueryStr(normalize_input(q))
+        with load_conf() as conf:
+            short_len_le = conf.router.short_query_max_words
         analyzer = HeuristicAnalyzer(
             query=text,
-            params=HeuristicAnalysisParameters(
-                short_len_le=12,
-            ),
+            params=HeuristicAnalysisParameters(short_len_le=short_len_le),
         )
         self.analysis = analyzer.analyze()
 

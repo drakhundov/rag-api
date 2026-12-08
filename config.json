@@ -11,6 +11,23 @@
         "PROVIDER": "huggingface-endpoint",
         "MODEL_NAME": "sentence-transformers/all-MiniLM-L6-v2"
     },
+    "CACHE": {
+        "TTL_SECONDS": 88600
+    },
+    "SPLITTER": {
+        "BUFFER_SIZE": 2,
+        "BREAKPOINT_PERCENTILE": 95
+    },
+    "ROUTER": {
+        "SHORT_QUERY_MAX_WORDS": 12,
+        "QUANTITY": 4,
+        "HYDE_MAX_TOKENS": 256
+    },
+    "RETRIEVAL": {
+        "TOP_K": 4,
+        "RRF_TOP_K": 5,
+        "RRF_K": 60
+    },
     "PROMPT_TEMPLATES": {
         "SYSTEM": {
             "INPUT_VARIABLES": [

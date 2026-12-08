@@ -4,6 +4,7 @@ from typing import List, Dict
 from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
 
+from ragsuite.core.config import load_conf
 from ragsuite.core.ports import Retriever, LLMClient
 from ragsuite.routing import HeuristicRouter
 from ragsuite.core.types import RRFConfig, QueryStr, QueryList, TranslationContext
@@ -19,18 +20,36 @@ class RAGEngine:
         self, doc_retriever: Retriever, chat_model: LLMClient, sys_prompt_template: PromptTemplate,
         rrf_conf: RRFConfig | None
     ):
+        """
+        Args:
+            rrf_conf:
+                reciprocal rank fusion settings. None uses RETRIEVAL.RRF_TOP_K and RETRIEVAL.RRF_K
+                from the configuration.
+        """
         self.doc_retriever = doc_retriever
         self.chat_model = chat_model
         self.sys_prompt_template = sys_prompt_template
-        if rrf_conf is not None:
-            self.rrf_conf = rrf_conf
-        else:
-            self.rrf_conf = RRFConfig(top_k=5, k_rrf=60)
+        with load_conf() as conf:
+            if rrf_conf is None:
+                rrf_conf = RRFConfig(top_k=conf.retrieval.rrf_top_k, k_rrf=conf.retrieval.rrf_k)
+            self.top_k = conf.retrieval.top_k
+            self.quantity = conf.router.quantity
+            self.hyde_max_tokens = conf.router.hyde_max_tokens
+        self.rrf_conf = rrf_conf
 
-    def generate_answer(self, query: QueryStr, top_k: int = 4) -> str:
+    def generate_answer(self, query: QueryStr, top_k: int | None = None) -> str:
+        """
+        Args:
+            top_k:
+                documents retrieved per (translated) query. None uses RETRIEVAL.TOP_K.
+        """
+        if top_k is None:
+            top_k = self.top_k
         logger.debug(f"Generating answer for query: {query}")
         router = HeuristicRouter(
-            ctx=TranslationContext(query=query, quantity=top_k, max_tokens=256),
+            ctx=TranslationContext(
+                query=query, quantity=self.quantity, max_tokens=self.hyde_max_tokens
+            ),
             chat_model=self.chat_model
         )
         router.build_route()

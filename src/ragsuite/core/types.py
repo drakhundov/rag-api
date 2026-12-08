@@ -43,7 +43,7 @@ class TranslationContext:
 
 @dataclass(frozen=True)
 class HeuristicAnalysisParameters:
-    short_len_le: int = 12  # queries with length <= this are considered short
+    short_len_le: int  # queries with at most this many words are considered short
 
 
 HeuristicAnalysis = NewType("HeuristicAnalysis", Dict[str, bool])

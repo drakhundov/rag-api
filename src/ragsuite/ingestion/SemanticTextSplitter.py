@@ -8,6 +8,7 @@ import os
 import numpy as np
 from langchain_core.documents import Document
 
+from ragsuite.core.config import load_conf
 from ragsuite.core.types import SemanticTextSplitterConfig
 from ragsuite.store import CacheStore, SessionStore
 from ragsuite.utilities import docutils, err, vector
@@ -24,17 +25,31 @@ class SemanticTextSplitter:
 
     def __init__(
         self,
-        bufsz: int = 2,
-        breakpoint_percentile_threshold: float = .95,
+        bufsz: int | None = None,
+        breakpoint_percentile_threshold: float | None = None,
     ):
         """
         Args:
             bufsz:
-                how many neighboring sentences to use when looking for semantic difference.
+                how many neighboring sentences (on each side) form a sentence's context window.
+                None uses SPLITTER.BUFFER_SIZE from the configuration.
             breakpoint_percentile_threshold:
-                what percentage is the threshold, below which is put for split.
+                percentile (0-100) of the distances between adjacent windows; the text is split
+                wherever the distance is above it. None uses SPLITTER.BREAKPOINT_PERCENTILE.
         """
         logger.debug("Starting SemanticTextSplitter initialization")
+        with load_conf() as conf:
+            if bufsz is None:
+                bufsz = conf.splitter.buffer_size
+            if breakpoint_percentile_threshold is None:
+                breakpoint_percentile_threshold = conf.splitter.breakpoint_percentile
+        if not 0 <= breakpoint_percentile_threshold <= 100:
+            err.log_and_raise(
+                logger,
+                ValueError(
+                    f"`breakpoint_percentile_threshold` must be within [0, 100], got {breakpoint_percentile_threshold}."
+                ),
+            )
 
         self.bufsz = bufsz
         self.breakpoint_percentile_threshold = breakpoint_percentile_threshold
