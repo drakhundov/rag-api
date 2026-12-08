@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import PromptTemplate
@@ -19,34 +19,38 @@ class _QueryTranslatorImpl:
         self,
         chat_model: LLMClient,
         prompt_templ: PromptTemplate,
+        split_lines: bool = True,
     ):
         self.chat_model = chat_model
         self.prompt_templ = prompt_templ
+        self.split_lines = split_lines
 
     def run(self, ctx_dict: Dict) -> QueryList:
         logger.debug("Running _QueryTranslatorImpl")
         ctx_dict = ctx_dict or {}
-        chain = (
-            self.prompt_templ
-            | self.chat_model
-            | StrOutputParser()
-            | (lambda x: x.split("\n"))
-        )
-        llm_response = chain.invoke(ctx_dict)
-        # Remove dupliates while preserving order.
+        chain = self.prompt_templ | self.chat_model | StrOutputParser()
+        llm_response: str = chain.invoke(ctx_dict)
+        # One query per line, or the whole response as a single query.
+        candidates = llm_response.split("\n") if self.split_lines else [llm_response]
+        # Remove duplicates while preserving order.
+        queries: List[QueryStr] = []
         seen = set()
-        for s in llm_response:
+        for s in candidates:
             s_norm = s.strip()
             if s_norm and s_norm not in seen:
                 seen.add(s_norm)
+                queries.append(QueryStr(s_norm))
         return QueryList(
             original_query=QueryStr(ctx_dict.get("query")),
-            queries=list(seen),
+            queries=queries,
         )
 
 
 # Interface: ports/QueryTranslator
 class BaseTranslator:
+    # Whether the model's answer holds one query per line (True) or is one query as a whole.
+    split_lines: bool = True
+
     def __init__(self, chat_model: LLMClient, prompt_templ: PromptTemplate):
         self.chat_model = chat_model
         self.prompt_templ = prompt_templ
@@ -56,7 +60,7 @@ class BaseTranslator:
         if self._impl is not None:
             return
         self._impl = _QueryTranslatorImpl(
-            chat_model=self.chat_model, prompt_templ=self.prompt_templ
+            chat_model=self.chat_model, prompt_templ=self.prompt_templ, split_lines=self.split_lines
         )
 
     def translate(
@@ -82,6 +86,9 @@ class MultiQueryTranslator(BaseTranslator):
 
 # Interface: ports/QueryTranslator
 class HyDETranslator(BaseTranslator):
+    # HyDE retrieves with a hypothetical passage, which only makes sense as a whole.
+    split_lines = False
+
     def __init__(self, chat_model: LLMClient):
         logger.debug("Starting HyDETranslator initialization")
         with load_conf() as conf:
@@ -120,7 +127,10 @@ class StepBackTranslator(BaseTranslator):
 class IdentityTranslator(BaseTranslator):
     def __init__(self, chat_model: Optional[LLMClient] = None):
         logger.debug("Starting IdentityTranslator initialization")
-        # Identity translator doesn't need a chat model.
+        # Identity translator doesn't need a chat model or a prompt.
+        self.chat_model = chat_model
+        self.prompt_templ = None
+        self._impl = None
 
     def translate(
         self,
