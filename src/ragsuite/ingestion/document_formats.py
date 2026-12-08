@@ -1,8 +1,8 @@
 """
-Per-format validators used by DocumentLoader to make sure a file actually
+Per-format validators used by FileSystemReader to make sure a file actually
 conforms to what its extension claims, instead of just trusting the suffix.
 
-Each DocFmt gets a DocumentFormatBase subclass that knows how to look at the
+Each DocumentFormat gets a DocumentFormatBase subclass that knows how to look at the
 Document(s) already loaded from a file and raise DocumentFormatError on
 anything that looks corrupted or malformed. Checkers validate the Documents
 the loader produced rather than re-opening and re-parsing the file

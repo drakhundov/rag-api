@@ -60,17 +60,20 @@ class FileSystemReader:
                 logger,
                 ValueError("Must provide a list of file paths or directories to parse"),
             )
-        # flst is used accross loading, where subfiles from dlst are put into flst.
-        flst = [] if flst is None else flst
-        dlst = [] if dlst is None else dlst
+        # A copy: files found in dlst are added to it, and the caller's list must stay as it was.
+        flst = list(flst or [])
+        dlst = list(dlst or [])
         # First, add files from dlst to the list, next parse all files.
+        # Directory entries are sorted and visited breadth-first, so the order is reproducible.
         q = deque()
-        q.extend([os.path.join(dpath, child) for dpath in dlst for child in os.listdir(dpath)])
+        q.extend([os.path.join(dpath, child) for dpath in dlst for child in sorted(os.listdir(dpath))])
         while q:
-            p = q.pop()
+            p = q.popleft()
             if os.path.isdir(p) and recursive:
-                q.extend([os.path.join(p, child) for child in os.listdir(p)])
-            elif os.path.isfile(p):
+                q.extend([os.path.join(p, child) for child in sorted(os.listdir(p))])
+            elif os.path.isfile(p) and Path(p).suffix.lower() in self.allowed_fmts:
+                # Files in a scanned directory are filtered by format; only files the caller
+                # names explicitly raise when their format isn't allowed.
                 flst.append(p)
         docs = []
         for fpath in flst:
