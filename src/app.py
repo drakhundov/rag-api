@@ -11,10 +11,11 @@ from ragsuite.utilities import err
 from ragsuite.utilities import string
 from ragsuite.engine import RAGEngine
 
+logger: logging.Logger = logging.getLogger(__name__)
+
 setup_langsmith()
 
 rag_svc: RAGEngine
-logger: logging.Logger
 
 
 def run_web_mode():
@@ -43,7 +44,7 @@ def run_terminal_mode(rag_svc: RAGEngine):
 
 
 if __name__ == "__main__":
-    logger = init_logs()
+    init_logs()
     logger.debug("Logging is configured")
     logger.debug("Starting RAG Assistant Application")
     args = cli.parse_args()
