@@ -14,7 +14,7 @@ from ragsuite.embedding import DocumentEmbedder
 logger: logging.Logger = logging.getLogger(__name__)
 
 
-# Interface: ports/DocumentRetriever
+# Interface: ports/Retriever
 class ChromaDocumentRetriever:
     def __init__(
         self,

@@ -45,6 +45,7 @@ class _QueryTranslatorImpl:
         )
 
 
+# Interface: ports/QueryTranslator
 class BaseTranslator:
     def __init__(self, chat_model: LLMClient, prompt_templ: PromptTemplate):
         self.chat_model = chat_model
@@ -67,6 +68,7 @@ class BaseTranslator:
         return self._impl.run(ctx_dict)
 
 
+# Interface: ports/QueryTranslator
 class MultiQueryTranslator(BaseTranslator):
     def __init__(self, chat_model: LLMClient):
         logger.debug("Starting MultiQueryTranslator initialization")
@@ -78,6 +80,7 @@ class MultiQueryTranslator(BaseTranslator):
         super().__init__(chat_model, prompt_templ)
 
 
+# Interface: ports/QueryTranslator
 class HyDETranslator(BaseTranslator):
     def __init__(self, chat_model: LLMClient):
         logger.debug("Starting HyDETranslator initialization")
@@ -89,6 +92,7 @@ class HyDETranslator(BaseTranslator):
         super().__init__(chat_model, prompt_templ)
 
 
+# Interface: ports/QueryTranslator
 class DecompositionTranslator(BaseTranslator):
     def __init__(self, chat_model: LLMClient):
         logger.debug("Starting DecompositionTranslator initialization")
@@ -100,6 +104,7 @@ class DecompositionTranslator(BaseTranslator):
         super().__init__(chat_model, prompt_templ)
 
 
+# Interface: ports/QueryTranslator
 class StepBackTranslator(BaseTranslator):
     def __init__(self, chat_model: LLMClient):
         logger.debug("Starting StepBackTranslator initialization")
@@ -111,6 +116,7 @@ class StepBackTranslator(BaseTranslator):
         super().__init__(chat_model, prompt_templ)
 
 
+# Interface: ports/QueryTranslator
 class IdentityTranslator(BaseTranslator):
     def __init__(self, chat_model: Optional[LLMClient] = None):
         logger.debug("Starting IdentityTranslator initialization")

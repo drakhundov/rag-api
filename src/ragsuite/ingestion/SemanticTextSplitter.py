@@ -18,7 +18,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 # ! BUG: Caching does not account for configuration.
 
 
-# Interface: ports/TextSplitter
+# Interface: ports/Splitter
 class SemanticTextSplitter:
     _SPLIT_SENTENCES_RE = re.compile(r"(?<=[.!?])\s+")
 
