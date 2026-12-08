@@ -1,67 +1,54 @@
 from langchain_core.documents import Document
 
-from ragsuite.utilities import fusion
+from ragsuite.core.types import RRFConfig
+from ragsuite.engine import RAGEngine
 
 
-def create_dummy__doc(id: str = None, content: str = "") -> Document:
-    meta = {"id": id} if id is not None else {}
-    return Document(page_content=content or id or "content", metadata=meta)
+def create_dummy_doc(doc_id: str) -> Document:
+    return Document(page_content=f"content of {doc_id}", id=doc_id)
 
 
-def extract_doc_id(doc: Document) -> str:
-    return doc.metadata.get("id") or doc.metadata.get("chunk_id") or doc.page_content[:80]
+def fuse(rankings, top_k: int, k_rrf: int = 1):
+    engine = RAGEngine(
+        doc_retriever=None, chat_model=None, sys_prompt_template=None,
+        rrf_conf=RRFConfig(top_k=top_k, k_rrf=k_rrf),
+    )
+    return [d.id for d in engine.perform_rrf(rankings)]
 
 
 def test_basic_fusion_order():
     """
-    Two rankings:
-      - ranking_a: doc1 (rank1), doc2 (rank2), doc3 (rank3)
-      - ranking_b: doc2 (rank1), doc1 (rank2), doc4 (rank3)
-    Using a small k_rrf to make score differences obvious and deterministic.
-    Expect stable tie-breaking according to first-seen insertion order.
+    ranking_a: doc1, doc2, doc3; ranking_b: doc2, doc1, doc4.
+    doc1 and doc2 tie; ties keep first-seen order.
     """
-    ranking_a = [
-        create_dummy__doc("doc1"),
-        create_dummy__doc("doc2"),
-        create_dummy__doc("doc3"),
-    ]
-    ranking_b = [
-        create_dummy__doc("doc2"),
-        create_dummy__doc("doc1"),
-        create_dummy__doc("doc4"),
-    ]
+    ranking_a = [create_dummy_doc("doc1"), create_dummy_doc("doc2"), create_dummy_doc("doc3")]
+    ranking_b = [create_dummy_doc("doc2"), create_dummy_doc("doc1"), create_dummy_doc("doc4")]
 
-    fused = fusion.perform_rrf([ranking_a, ranking_b], k_rrf=1)
-    ids = [extract_doc_id(d) for d in fused]
-
-    # Expected order.
-    assert ids == ["doc1", "doc2", "doc3", "doc4"]
+    assert fuse([ranking_a, ranking_b], top_k=10) == ["doc1", "doc2", "doc3", "doc4"]
 
 
 def test_top_k_truncation():
-    """
-    Ensure top_k limits the returned fused list.
-    """
-    ranking_a = [create_dummy__doc("a1"), create_dummy__doc("a2"), create_dummy__doc("a3")]
-    ranking_b = [create_dummy__doc("b1"), create_dummy__doc("a1"), create_dummy__doc("b2")]
+    ranking_a = [create_dummy_doc("a1"), create_dummy_doc("a2"), create_dummy_doc("a3")]
+    ranking_b = [create_dummy_doc("b1"), create_dummy_doc("a1"), create_dummy_doc("b2")]
 
-    fused_top2 = fusion.perform_rrf([ranking_a, ranking_b], top_k=2, k_rrf=1)
-    ids = [extract_doc_id(d) for d in fused_top2]
-    assert len(ids) == 2
-    assert ids[0] in {"a1", "b1", "a2"}
+    ids = fuse([ranking_a, ranking_b], top_k=2)
+    assert ids == ["a1", "b1"]
 
 
-def test_top_k_none_returns_all():
-    """
-    top_k=None should return all unique fused documents.
-    (Tests that implementation does not accidentally drop the last item.)
-    """
-    ranking_a = [create_dummy__doc("x1"), create_dummy__doc("x2")]
-    ranking_b = [create_dummy__doc("x2"), create_dummy__doc("x3")]
+def test_documents_without_id_are_told_apart_by_content():
+    """Two chunks sharing their first 80 characters must not be merged."""
+    prefix = "x" * 80
+    first = Document(page_content=prefix + " first")
+    second = Document(page_content=prefix + " second")
 
-    fused = fusion.perform_rrf([ranking_a, ranking_b], top_k=None, k_rrf=1)
-    ids = [extract_doc_id(d) for d in fused]
+    engine = RAGEngine(
+        doc_retriever=None, chat_model=None, sys_prompt_template=None,
+        rrf_conf=RRFConfig(top_k=10, k_rrf=1),
+    )
+    assert engine.perform_rrf([[first], [second]]) == [first, second]
 
-    # Unique docs are x1, x2, x3 => expect all 3 returned.
-    assert set(ids) == {"x1", "x2", "x3"}
-    assert len(ids) == 3
+
+def test_default_rrf_config_comes_from_the_configuration():
+    engine = RAGEngine(doc_retriever=None, chat_model=None, sys_prompt_template=None, rrf_conf=None)
+
+    assert engine.rrf_conf == RRFConfig(top_k=5, k_rrf=60)

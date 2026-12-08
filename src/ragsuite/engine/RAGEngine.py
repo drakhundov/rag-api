@@ -8,7 +8,7 @@ from ragsuite.core.config import load_conf
 from ragsuite.core.ports import Retriever, LLMClient
 from ragsuite.routing import HeuristicRouter
 from ragsuite.core.types import RRFConfig, QueryStr, QueryList, TranslationContext
-from ragsuite.utilities import cli
+from ragsuite.utilities import cli, docutils
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -61,6 +61,11 @@ class RAGEngine:
         ranked_docs: List[Document] = self.perform_rrf(docs)
         return self.chat_model.generate(self.sys_prompt_template, query, ranked_docs)
 
+    @staticmethod
+    def _doc_key(doc: Document) -> str:
+        """Identifies a document across rankings: its vector-store id, else a hash of its content."""
+        return doc.id or doc.metadata.get("id") or doc.metadata.get("chunk_id") or docutils.compute_doc_hash(doc)
+
     @cli.with_temp_message(message="Performing reciprocal rank fusion...")
     def perform_rrf(self, docs: List[List[Document]]) -> List[Document]:
         top_k = self.rrf_conf.top_k
@@ -70,9 +75,10 @@ class RAGEngine:
         first_seen: Dict[str, Document] = {}
         for ranking in docs:
             for r, doc in enumerate(ranking, start=1):
-                doc_id = doc.metadata.get("id") or doc.metadata.get("chunk_id") or doc.page_content[:80]
+                doc_id = self._doc_key(doc)
                 if doc_id not in first_seen:
                     first_seen[doc_id] = doc
                 scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k_rrf + r)
+        # sorted() is stable: equal scores keep first-seen order.
         fused = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
         return [first_seen[doc_id] for doc_id, _ in fused][:top_k]
