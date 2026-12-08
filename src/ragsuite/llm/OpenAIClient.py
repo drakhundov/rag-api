@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import datetime
 from typing import List
 
@@ -42,14 +43,35 @@ class OpenAIClient(Runnable):
         self.session_store = SessionStore(svc_id="openai-client")
         logger.debug("OpenAIClient initialized")
 
+    @staticmethod
+    def format_context(context_docs: List[Document]) -> str:
+        """
+        Renders the retrieved documents as plain text for the prompt, each headed by its
+        source file and page, so the model can cite them (e.g. "p.3").
+        """
+        blocks: List[str] = []
+        for i, doc in enumerate(context_docs, start=1):
+            meta = doc.metadata or {}
+            header = f"[{i}]"
+            if source := meta.get("source"):
+                header += f" {os.path.basename(str(source))}"
+            # PyPDFLoader stores the printed page label and a 0-based page index.
+            if (page := meta.get("page_label")) is not None:
+                header += f", p.{page}"
+            elif isinstance(meta.get("page"), int):
+                header += f", p.{meta['page'] + 1}"
+            blocks.append(f"{header}\n{doc.page_content.strip()}")
+        return "\n\n".join(blocks)
+
     def generate(
-        self, prompt_templ: PromptTemplate, query: QueryStr, context: List[Document]
+        self, prompt_templ: PromptTemplate, query: QueryStr, context_docs: List[Document]
     ) -> ResponseStr:
         logger.debug(f"Generating the answer for query: {query}")
         chain = prompt_templ | self._llm_model
+        context = self.format_context(context_docs)
         response = chain.invoke({"query": query, "context": context}).content
         self.session_store.record(
-            {"response": response},
+            {"query": query, "context": context, "response": response},
             session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
         )
         if isinstance(response, str):
