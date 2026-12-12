@@ -1,6 +1,9 @@
 import os
 from pathlib import Path
 
+import pytest
+
+from conftest import write_config
 from ragsuite.core.config import load_conf
 
 REPO_DIR = Path(__file__).resolve().parents[1]
@@ -21,7 +24,26 @@ def test_path_resolution(proj_dir):
 
     assert conf.paths.cache_dir.is_absolute()
     assert conf.paths.chroma_index_dir.is_absolute()
-    assert conf.llm.base_url.startswith("http")
+    assert conf.llm.provider.base_url.startswith("http")
+
+
+def test_providers_are_resolved_by_name(proj_dir):
+    write_config(proj_dir, LLM={"PROVIDER": "huggingface"})
+    load_conf.cache_clear()
+
+    conf = load_conf()
+
+    assert conf.llm.provider.name == "huggingface"
+    assert conf.llm.provider.base_url == "https://router.huggingface.co/v1"
+    assert conf.llm.provider.api_key_env == "HF_TOKEN"
+
+
+def test_undefined_provider_names_the_defined_ones(proj_dir):
+    write_config(proj_dir, LLM={"PROVIDER": "nowhere"})
+    load_conf.cache_clear()
+
+    with pytest.raises(ValueError, match="LLM.PROVIDER `nowhere`.*openrouter"):
+        load_conf()
 
 
 def test_pipeline_sections_are_loaded(proj_dir):

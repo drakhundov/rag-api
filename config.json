@@ -3,13 +3,23 @@
     "CHROMA_INDEX_DIR": "${CACHE_DIR}/chroma_index",
     "LOGS_DIR": "${PROJ_DIR}/logs",
     "SESSIONS_DIR": "${PROJ_DIR}/sessions",
+    "PROVIDERS": {
+        "huggingface": {
+            "BASE_URL": "https://router.huggingface.co/v1",
+            "API_KEY_ENV": "HF_TOKEN"
+        },
+        "openrouter": {
+            "BASE_URL": "https://openrouter.ai/api/v1",
+            "API_KEY_ENV": "OPENROUTER_API_KEY"
+        }
+    },
     "LLM": {
-        "MODEL_NAME": "openai/gpt-oss-20b",
-        "BASE_URL": "https://router.huggingface.co/v1"
+        "PROVIDER": "openrouter",
+        "MODEL_NAME": "openai/gpt-oss-20b"
     },
     "EMBEDDER": {
-        "PROVIDER": "huggingface-endpoint",
-        "MODEL_NAME": "sentence-transformers/all-MiniLM-L6-v2"
+        "PROVIDER": "openrouter",
+        "MODEL_NAME": "sentence-transformers/all-minilm-l6-v2"
     },
     "CACHE": {
         "TTL_SECONDS": 88600

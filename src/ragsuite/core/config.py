@@ -38,15 +38,24 @@ class _Paths:
 
 
 @dataclass(frozen=True)
-class _LLMConfig:
-    model_name: str
-    # Endpoint of an OpenAI-compatible API (HF router, OpenRouter, a local server, ...).
+class _ProviderConfig:
+    """A model provider defined under "PROVIDERS" in `config.json`."""
+    name: str
+    # Endpoint of its OpenAI-compatible API (HF router, OpenRouter, a local server, ...).
     base_url: str
+    # Environment variable that holds its API key; the key itself never goes in `config.json`.
+    api_key_env: str
+
+
+@dataclass(frozen=True)
+class _LLMConfig:
+    provider: _ProviderConfig
+    model_name: str
 
 
 @dataclass(frozen=True)
 class _EmbedderConfig:
-    provider: str
+    provider: _ProviderConfig
     model_name: str
 
 
@@ -121,6 +130,25 @@ def _configure_logging(logs_dir: Path) -> None:
     ragsuite_logger.addHandler(handler)
 
 
+def _provider(settings: dict, section: str) -> _ProviderConfig:
+    """Resolves `settings[section]["PROVIDER"]` to its entry under "PROVIDERS"."""
+    name = settings[section]["PROVIDER"]
+    providers = settings["PROVIDERS"]
+    if name not in providers:
+        err.log_and_raise(
+            logger,
+            ValueError(
+                f"{section}.PROVIDER `{name}` is not defined under PROVIDERS "
+                f"(defined: {', '.join(providers)})."
+            ),
+        )
+    return _ProviderConfig(
+        name=name,
+        base_url=providers[name]["BASE_URL"],
+        api_key_env=providers[name]["API_KEY_ENV"],
+    )
+
+
 # `lru_cache` caches function output values, so that
 # next time the function is called with the same
 # arguments, the value is returned from cache.
@@ -152,11 +180,11 @@ def load_conf() -> _Config:
         sessions_dir=Path(resolved["SESSIONS_DIR"]).resolve(),
     )
     llm = _LLMConfig(
+        provider=_provider(resolved, "LLM"),
         model_name=resolved["LLM"]["MODEL_NAME"],
-        base_url=resolved["LLM"]["BASE_URL"],
     )
     embedder = _EmbedderConfig(
-        provider=resolved["EMBEDDER"]["PROVIDER"],
+        provider=_provider(resolved, "EMBEDDER"),
         model_name=resolved["EMBEDDER"]["MODEL_NAME"],
     )
     cache = _CacheConfig(ttl_seconds=resolved["CACHE"]["TTL_SECONDS"])

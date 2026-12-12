@@ -42,6 +42,7 @@ class FakeEmbeddings(Embeddings):
 def write_config(proj_dir: Path, **overrides) -> None:
     """Copies the repository's config.json into `proj_dir`, applying {"SECTION": {...}} overrides."""
     conf = json.loads((REPO_DIR / "config.json").read_text())
+    conf["PROVIDERS"][FAKE_EMBEDDER] = {"BASE_URL": "http://fake.invalid/v1", "API_KEY_ENV": "FAKE_API_KEY"}
     conf["EMBEDDER"]["PROVIDER"] = FAKE_EMBEDDER
     for section, values in overrides.items():
         conf[section] = {**conf[section], **values} if isinstance(values, dict) else values
@@ -57,9 +58,11 @@ def reset_singletons() -> None:
 def proj_dir(tmp_path, monkeypatch) -> Path:
     write_config(tmp_path)
     monkeypatch.setenv("PROJ_DIR", str(tmp_path))
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    # Every provider gets a dummy key, so building a client never needs a real one.
+    for provider in json.loads((tmp_path / "config.json").read_text())["PROVIDERS"].values():
+        monkeypatch.setenv(provider["API_KEY_ENV"], "test-key")
     monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")  # Chroma
-    DocumentEmbedder.register_provider(FAKE_EMBEDDER, lambda model_name: FakeEmbeddings())
+    DocumentEmbedder.register_provider(FAKE_EMBEDDER, lambda *_: FakeEmbeddings())
     FakeEmbeddings.calls = []
     reset_singletons()
     yield tmp_path

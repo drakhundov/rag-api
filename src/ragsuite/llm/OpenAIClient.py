@@ -21,27 +21,27 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 # Interface: ports/LLMClient
 class OpenAIClient(Runnable):
-    """Client for OpenAI-compatible models."""
+    """Client for OpenAI-compatible models, served by the provider set in LLM.PROVIDER."""
     def __init__(self, model_name: str | None = None, api_key: SecretStr | None = None):
         """
         Args:
             model_name:
                 full model name (e.g. "openai/gpt-oss-120b"). None uses the one from the configuration.
             api_key:
-                None reads OPENAI_API_KEY from the environment.
+                None reads the key from the environment variable the provider names in API_KEY_ENV.
         """
         logger.debug("Starting OpenAIClient initialization")
-        if api_key is None:
-            api_key = get_secret("OPENAI_API_KEY")
         with load_conf() as conf:
+            provider = conf.llm.provider
             if model_name is None:
                 model_name = conf.llm.model_name
-            base_url = conf.llm.base_url
+        if api_key is None:
+            api_key = get_secret(provider.api_key_env)
         self._llm_model = ChatOpenAI(
-            model=model_name, base_url=base_url, api_key=api_key
+            model=model_name, base_url=provider.base_url, api_key=api_key
         )
         self.session_store = SessionStore(svc_id="openai-client")
-        logger.debug("OpenAIClient initialized")
+        logger.debug("OpenAIClient initialized (provider=%s, model=%s)", provider.name, model_name)
 
     @staticmethod
     def format_context(context_docs: List[Document]) -> str:

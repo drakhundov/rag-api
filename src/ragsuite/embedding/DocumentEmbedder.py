@@ -13,6 +13,8 @@ from typing import Callable, Dict, List
 
 from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_openai import OpenAIEmbeddings
+from pydantic import SecretStr
 
 from ragsuite.core.config import load_conf
 from ragsuite.core.credentials import get_secret
@@ -21,13 +23,29 @@ from ragsuite.utilities import err, hashing
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-# Builds an embedding backend for the given model name.
-EmbedderFactory = Callable[[str], Embeddings]
+# Builds an embedding backend from the model name, the provider's base URL and its API key.
+EmbedderFactory = Callable[[str, str, SecretStr], Embeddings]
 
 
-def _huggingface_endpoint(model_name: str) -> Embeddings:
+def _huggingface(model_name: str, base_url: str, api_key: SecretStr) -> Embeddings:
+    # Hugging Face serves embeddings through its own feature-extraction API, not the
+    # OpenAI-compatible router at `base_url` (that one only serves chat models).
     return HuggingFaceEndpointEmbeddings(
-        model=model_name, huggingfacehub_api_token=get_secret("HF_TOKEN").get_secret_value()
+        model=model_name, huggingfacehub_api_token=api_key.get_secret_value()
+    )
+
+
+def _openai_compatible(model_name: str, base_url: str, api_key: SecretStr) -> Embeddings:
+    return OpenAIEmbeddings(
+        model=model_name,
+        base_url=base_url,
+        api_key=api_key,
+        # By default the texts are tokenized with OpenAI's tokenizer and sent as token ids,
+        # which only OpenAI's own models understand: send the texts themselves.
+        check_embedding_ctx_length=False,
+        # The OpenAI SDK asks for base64-encoded vectors unless told otherwise; plain floats
+        # are what every OpenAI-compatible server returns.
+        model_kwargs={"encoding_format": "float"},
     )
 
 
@@ -38,8 +56,10 @@ class DocumentEmbedder(Embeddings):
     Document embeddings are cached on disk, keyed by provider, model and text.
     """
 
+    # Keyed by the provider names under "PROVIDERS" in `config.json`.
     _providers: Dict[str, EmbedderFactory] = {
-        "huggingface-endpoint": _huggingface_endpoint,
+        "huggingface": _huggingface,
+        "openrouter": _openai_compatible,
     }
     _instance: "DocumentEmbedder | None" = None
     # Chainlit indexes uploads in worker threads, so creation must not race.
@@ -61,18 +81,18 @@ class DocumentEmbedder(Embeddings):
         with load_conf() as conf:
             provider = conf.embedder.provider
             model_name = conf.embedder.model_name
-        if (factory := self._providers.get(provider)) is None:
+        if (factory := self._providers.get(provider.name)) is None:
             err.log_and_raise(
                 logger,
                 ValueError(
-                    f"Unknown embedding provider `{provider}`. Available: {', '.join(self._providers)}"
+                    f"No embedder for provider `{provider.name}`. Available: {', '.join(self._providers)}"
                 ),
             )
-        self.provider = provider
+        self.provider = provider.name
         self.model_name = model_name
-        self._backend = factory(model_name)
+        self._backend = factory(model_name, provider.base_url, get_secret(provider.api_key_env))
         self._cache = CacheStore(svc_id="embeddings")
-        logger.debug("DocumentEmbedder initialized (provider=%s, model=%s)", provider, model_name)
+        logger.debug("DocumentEmbedder initialized (provider=%s, model=%s)", provider.name, model_name)
 
     @classmethod
     def register_provider(cls, name: str, factory: EmbedderFactory) -> None:
