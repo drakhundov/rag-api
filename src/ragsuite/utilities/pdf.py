@@ -1,7 +1,7 @@
 # ! requires pymupdf pillow pytesseract pypdf
 from io import BytesIO
 
-import fitz
+import pymupdf
 import pytesseract
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
@@ -11,7 +11,7 @@ from pypdf import PdfReader, PdfWriter
 def perform_ocr_on_pdf(
     src_path: str, dest_path: str, dpi: int = 300, lang: str = "tur+eng"
 ) -> None:
-    doc = fitz.open(src_path)
+    doc = pymupdf.open(src_path)
     writer = PdfWriter()
     for page in doc:
         pix = page.get_pixmap(dpi=dpi)

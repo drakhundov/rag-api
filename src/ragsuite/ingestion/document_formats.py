@@ -123,12 +123,11 @@ class HtmlFormat(DocumentFormatBase):
 
 class PdfFormat(DocumentFormatBase):
     """
-    Validates the Document(s) PyPDFLoader already produced while loading the PDF.
+    Validates the Document(s) FileSystemReader already produced while loading the PDF.
 
-    PyPDFLoader parses the file with pypdf under the hood and already raises on
-    corrupted or encrypted PDFs during loading, before this checker ever runs.
-    Re-opening the file here with a second PdfReader would just parse it twice,
-    so this only checks the already-loaded result instead.
+    The loader (PyMuPDF) already raises DocumentFormatError on corrupted or encrypted
+    PDFs, before this checker ever runs. Re-opening the file here would just parse it
+    twice, so this only checks the already-loaded result instead.
     """
 
     fmt = DocumentFormat.PDF

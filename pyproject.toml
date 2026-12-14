@@ -169,6 +169,7 @@ dependencies = [
     "pydot==4.0.1",
     "pygments==2.19.2",
     "pyjwt==2.10.1",
+    "pymupdf==2.2",
     "pyparsing==3.2.5",
     "pypdf==6.0.0",
     "pypika==0.48.9",

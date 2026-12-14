@@ -13,11 +13,9 @@ from ragsuite.core.types import Answer
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 
-# utilities.pdf needs PyMuPDF, which isn't installed yet (see TODO: fitz is the wrong package).
 LIBRARY_MODULES = sorted(
     ".".join(p.relative_to(SRC_DIR).with_suffix("").parts).removesuffix(".__init__")
     for p in (SRC_DIR / "ragsuite").rglob("*.py")
-    if p.name != "pdf.py"
 )
 
 

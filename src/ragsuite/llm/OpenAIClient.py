@@ -55,7 +55,7 @@ class OpenAIClient(Runnable):
             header = f"[{i}]"
             if source := meta.get("source"):
                 header += f" {os.path.basename(str(source))}"
-            # PyPDFLoader stores the printed page label and a 0-based page index.
+            # The PDF loader stores the printed page label and a 0-based page index.
             if (page := meta.get("page_label")) is not None:
                 header += f", p.{page}"
             elif isinstance(meta.get("page"), int):

@@ -6,10 +6,10 @@ from pathlib import Path
 from collections import deque
 from typing import List
 
-from langchain_community.document_loaders import PyPDFLoader
+import pymupdf
 from langchain_core.documents import Document
 
-from ragsuite.ingestion.document_formats import DocumentFormat, FORMAT_CHECKERS
+from ragsuite.ingestion.document_formats import DocumentFormat, DocumentFormatError, FORMAT_CHECKERS
 from ragsuite.utilities import err
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -87,6 +87,35 @@ class FileSystemReader:
             docs.extend(self._load_doc_from_fs(Path(fpath)))
         return docs
 
+    @staticmethod
+    def _load_pdf(fpath: Path) -> List[Document]:
+        """
+        One Document per page, with "page" (0-based index), "page_label" (the printed label,
+        e.g. "iii"; the page number when the PDF defines none) and "total_pages".
+
+        PyMuPDF parses in C and groups glyphs into words. pypdf (PyPDFLoader) tokenizes the page
+        content in pure Python and guesses spaces from glyph positions: on PDFs that draw text
+        glyph by glyph it was ~19x slower (anayasa.pdf: 28 s vs 1.5 s) and produced "K a n u n".
+        """
+        try:
+            pdf = pymupdf.open(fpath)
+        except pymupdf.FileDataError as e:
+            err.log_and_raise(logger, DocumentFormatError(f"{fpath}: not a readable PDF ({e})"))
+        with pdf:
+            if pdf.needs_pass:
+                err.log_and_raise(logger, DocumentFormatError(f"{fpath}: PDF is encrypted"))
+            return [
+                Document(
+                    page_content=page.get_text(),
+                    metadata={
+                        "page": i,
+                        "page_label": page.get_label() or str(i + 1),
+                        "total_pages": pdf.page_count,
+                    },
+                )
+                for i, page in enumerate(pdf)
+            ]
+
     def _load_doc_from_fs(self, fpath: Path) -> List[Document]:
         if not os.path.exists(fpath):
             err.log_and_raise(
@@ -103,8 +132,7 @@ class FileSystemReader:
 
         logger.debug(f"Loading document from {fpath}")
         if suffix == DocFmt.PDF.value:
-            loader = PyPDFLoader(str(fpath))
-            docs = loader.load()
+            docs = self._load_pdf(fpath)
         elif suffix in {DocFmt.TXT.value, DocFmt.MD.value, DocFmt.HTML.value}:
             # Each file becomes exactly one Document.
             docs = [Document(page_content=fpath.read_text(encoding="utf-8"))]
