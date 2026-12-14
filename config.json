@@ -21,7 +21,8 @@
     },
     "EMBEDDER": {
         "PROVIDER": "openrouter",
-        "MODEL_NAME": "sentence-transformers/all-minilm-l6-v2"
+        "MODEL_NAME": "sentence-transformers/all-minilm-l6-v2",
+        "BATCH_SIZE": 128
     },
     "CACHE": {
         "TTL_SECONDS": 88600

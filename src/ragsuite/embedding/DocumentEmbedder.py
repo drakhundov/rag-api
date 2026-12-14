@@ -81,6 +81,7 @@ class DocumentEmbedder(Embeddings):
         with load_conf() as conf:
             provider = conf.embedder.provider
             model_name = conf.embedder.model_name
+            self.batch_size = conf.embedder.batch_size
         if (factory := self._providers.get(provider.name)) is None:
             err.log_and_raise(
                 logger,
@@ -112,10 +113,13 @@ class DocumentEmbedder(Embeddings):
         for i, emb in enumerate(embs):
             if emb is None:
                 missing.setdefault(cache_keys[i], []).append(i)
-        if missing:
-            first_indices = [indices[0] for indices in missing.values()]
-            new_embs = self._backend.embed_documents([texts[i] for i in first_indices])
-            for (cache_key, indices), emb in zip(missing.items(), new_embs):
+        # Sent in batches of EMBEDDER.BATCH_SIZE: bounded requests, and each batch is cached as soon
+        # as it arrives, so a failure part-way keeps what was already embedded.
+        pending = list(missing.items())
+        for start in range(0, len(pending), self.batch_size):
+            batch = pending[start:start + self.batch_size]
+            new_embs = self._backend.embed_documents([texts[indices[0]] for _, indices in batch])
+            for (cache_key, indices), emb in zip(batch, new_embs):
                 for i in indices:
                     embs[i] = emb
                 self._cache.set(cache_key=cache_key, data={"embedding": emb})

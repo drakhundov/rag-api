@@ -59,3 +59,20 @@ def test_single_sentence_is_kept_as_is():
     doc = Document(page_content="Just one sentence.", metadata={"source": "one.txt"})
 
     assert SemanticTextSplitter().split([doc]) == [doc]
+
+
+def test_all_documents_are_embedded_in_one_call_and_keep_their_order():
+    docs = [
+        Document(page_content=f"Page {n} about cats. Cats nap. Zebra zone {n}. Zebra fuzz.", metadata={"source": "p.pdf", "page": n})
+        for n in range(3)
+    ]
+    SemanticTextSplitter().split([docs[1]])  # cached now: the next split mixes a hit with misses
+    FakeEmbeddings.calls = []
+
+    chunks = SemanticTextSplitter().split(docs)
+
+    # The two uncached pages went to the embedder together, in a single call (each page has
+    # 4 windows, 2 of them identical, and the embedder sends a distinct text once: 6 texts).
+    assert [len(batch) for batch in FakeEmbeddings.calls] == [6]
+    assert [c.metadata["page"] for c in chunks] == sorted(c.metadata["page"] for c in chunks)
+    assert {c.metadata["page"] for c in chunks} == {0, 1, 2}

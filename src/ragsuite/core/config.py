@@ -60,6 +60,8 @@ class _LLMConfig:
 class _EmbedderConfig:
     provider: _ProviderConfig
     model_name: str
+    # Most texts sent to the embedding backend in one request.
+    batch_size: int
 
 
 @dataclass(frozen=True)
@@ -181,6 +183,7 @@ def load_conf() -> _Config:
     embedder = _EmbedderConfig(
         provider=_provider(resolved, "EMBEDDER"),
         model_name=resolved["EMBEDDER"]["MODEL_NAME"],
+        batch_size=resolved["EMBEDDER"]["BATCH_SIZE"],
     )
     cache = _CacheConfig(ttl_seconds=resolved["CACHE"]["TTL_SECONDS"])
     splitter = _SplitterConfig(

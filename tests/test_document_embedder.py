@@ -41,3 +41,17 @@ def test_provider_without_an_embedder_is_rejected(proj_dir):
 
     with pytest.raises(ValueError, match="No embedder for provider `chat-only`"):
         use_embedder(proj_dir, "chat-only", "m", PROVIDERS=chat_only)
+
+
+def test_texts_are_sent_in_batches_of_the_configured_size(proj_dir):
+    from conftest import FakeEmbeddings
+
+    write_config(proj_dir, EMBEDDER={"BATCH_SIZE": 2})
+    reset_singletons()
+    FakeEmbeddings.calls = []
+
+    embs = DocumentEmbedder().embed_documents(["a", "b", "c", "a", "d", "e"])
+
+    # 5 distinct texts ("a" twice) in batches of at most 2; duplicates share one embedding.
+    assert [len(batch) for batch in FakeEmbeddings.calls] == [2, 2, 1]
+    assert embs[0] == embs[3] and len(embs) == 6

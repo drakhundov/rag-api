@@ -71,61 +71,74 @@ class SemanticTextSplitter:
                 list of documents (len(ret) >= len(docs))
         """
         logger.debug(f"Splitting {len(docs)} documents")
-        all_chunks: List[Document] = []
+        # First pass: take cached splits and one-sentence documents as they are, and collect the
+        # rest. results[i] holds document i's chunks; None until it is split below.
+        results: List[List[Document] | None] = []
+        to_split: List[Tuple[int, Document, List[str]]] = []  # (position, doc, sentences)
         for doc in docs:
             # * Try to retrieve chunks from cache in case they were split before.
             hit, cached_data = self.retrieve_split_from_cache(doc)
             if hit:
-                cached_splits = cached_data["splits"]
-                all_chunks.extend(cached_splits)
                 logger.debug("Hit: %s", doc.page_content[:40])
+                results.append(cached_data["splits"])
                 continue
-            logger.debug("No hit, splitting the doc: %s", doc.page_content[:40])
             sentences = self.split_into_sentences(doc.page_content)
             if len(sentences) <= 1:
                 # Nothing to chunk; keep as-is.
-                all_chunks.append(doc)
+                results.append([doc])
                 continue
+            to_split.append((len(results), doc, sentences))
+            results.append(None)
 
-            # Build local context windows per sentence and embed.
-            windowed = self.windowed_concat(sentences, self.bufsz)
-            embs_lst = vector.embed_texts(windowed)
+        # Build each sentence's context window and embed the windows of all documents in one
+        # call (the embedder batches the requests), rather than one call per document: a PDF
+        # is one document per page, so this saves a round trip per page.
+        windows = [self.windowed_concat(sentences, self.bufsz) for _, _, sentences in to_split]
+        all_embs = vector.embed_texts([w for doc_windows in windows for w in doc_windows])
+        offset = 0
+        for (position, doc, sentences), doc_windows in zip(to_split, windows):
+            embs = all_embs[offset:offset + len(doc_windows)]
+            offset += len(doc_windows)
+            results[position] = self._split_at_semantic_breaks(doc, sentences, embs)
 
-            # Calculate distances between adjacent windows.
-            distances: List[float] = vector.calc_pairwise_semantic_distances(embs_lst)
-            if not distances:
-                all_chunks.append(doc)
-                continue
-
-            # Determine breakpoints by percentile threshold.
-            # Basically, if the distance lies at the top N %
-            # of the list, we consider it to be too large and
-            # seperate the sentences at that particular point.
-            threshold = float(
-                np.percentile(distances, self.breakpoint_percentile_threshold)
-            )
-            breakpoints = [i for i, d in enumerate(distances) if d > threshold]
-
-            # Create chunk strings and wrap as Documents, inheriting metadata
-            chunk_texts = SemanticTextSplitter.break_sentences_at_breakpoints(
-                sentences, breakpoints
-            )
-            doc_splits: List[Document] = []
-            for idx, chunk_text in enumerate(chunk_texts):
-                doc_splits.append(
-                    Document(
-                        page_content=chunk_text,
-                        metadata=SemanticTextSplitter.inherit_metadata(doc, idx),
-                    )
-                )
-            all_chunks.extend(doc_splits)
-            payload = {"conf": self.config.to_dict(), "doc": self._serialize_docs(doc_splits)}
-            self.cached_splits_mng.set(cache_key=self._cache_key(doc), data=payload)
+        all_chunks = [chunk for chunks in results for chunk in chunks]
         self.session_store.record(
             session_data={"splits": self._serialize_docs(all_chunks)},
             session_id=datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
         )
         return all_chunks
+
+    def _split_at_semantic_breaks(self, doc: Document, sentences: List[str], embs: np.ndarray) -> List[Document]:
+        """Splits `doc` where adjacent sentence windows (`embs`) are furthest apart, and caches the result."""
+        logger.debug("No hit, splitting the doc: %s", doc.page_content[:40])
+        # Calculate distances between adjacent windows.
+        distances: List[float] = vector.calc_pairwise_semantic_distances(embs)
+        if not distances:
+            return [doc]
+
+        # Determine breakpoints by percentile threshold.
+        # Basically, if the distance lies at the top N %
+        # of the list, we consider it to be too large and
+        # seperate the sentences at that particular point.
+        threshold = float(
+            np.percentile(distances, self.breakpoint_percentile_threshold)
+        )
+        breakpoints = [i for i, d in enumerate(distances) if d > threshold]
+
+        # Create chunk strings and wrap as Documents, inheriting metadata
+        chunk_texts = SemanticTextSplitter.break_sentences_at_breakpoints(
+            sentences, breakpoints
+        )
+        doc_splits: List[Document] = [
+            Document(
+                page_content=chunk_text,
+                metadata=SemanticTextSplitter.inherit_metadata(doc, idx),
+            )
+            for idx, chunk_text in enumerate(chunk_texts)
+        ]
+        payload = {"conf": self.config.to_dict(), "doc": self._serialize_docs(doc_splits)}
+        self.cached_splits_mng.set(cache_key=self._cache_key(doc), data=payload)
+        return doc_splits
 
     def _cache_key(self, doc: Document) -> str:
         """
