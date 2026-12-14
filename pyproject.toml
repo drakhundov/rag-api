@@ -231,7 +231,20 @@ dependencies = [
     "zstandard==0.25.0",
 ]
 
-# Only the library is packaged; src/app*.py are the application's entry points.
+# Commands, run with `uv run <name>`:
+#   rag-cli <files...>                   terminal mode
+#   rag-chainlit                         Chainlit web app
+#   rag-server [run|start|stop|status]   search API (foreground, or in the background)
+[project.scripts]
+rag-cli = "app:main"
+rag-chainlit = "app:main_chainlit"
+rag-server = "app_api:main"
+
+# The library (ragsuite) and the entry-point modules (src/app*.py) the commands run.
+[tool.setuptools]
+package-dir = { "" = "src" }
+py-modules = ["app", "app_api", "app_cl", "app_bootstrap"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["ragsuite*"]

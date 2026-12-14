@@ -34,6 +34,10 @@ class _Paths:
     chroma_index_dir: Path
     logs_dir: Path
     sessions_dir: Path
+    # One directory per API app: its record (app.json) and its vector index.
+    apps_dir: Path
+    # Runtime files of background processes (e.g. the API server's PID file).
+    run_dir: Path
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,16 @@ class _RetrievalConfig:
 
 
 @dataclass(frozen=True)
+class _ServerConfig:
+    host: str
+    port: int
+    # How long an app's token stays valid after it is issued.
+    token_ttl_seconds: int
+    # How long `rag-server start`/`stop` wait for the background server to come up or shut down.
+    wait_timeout_seconds: int
+
+
+@dataclass(frozen=True)
 class _Config:
     paths: _Paths
     llm: _LLMConfig
@@ -99,6 +113,7 @@ class _Config:
     splitter: _SplitterConfig
     router: _RouterConfig
     retrieval: _RetrievalConfig
+    server: _ServerConfig
     prompt_templ_lst: _PromptTemplateList
 
     def __enter__(self):
@@ -156,6 +171,8 @@ def load_conf() -> _Config:
         chroma_index_dir=Path(resolved["CHROMA_INDEX_DIR"]).resolve(),
         logs_dir=Path(resolved["LOGS_DIR"]).resolve(),
         sessions_dir=Path(resolved["SESSIONS_DIR"]).resolve(),
+        apps_dir=Path(resolved["APPS_DIR"]).resolve(),
+        run_dir=Path(resolved["RUN_DIR"]).resolve(),
     )
     llm = _LLMConfig(
         provider=_provider(resolved, "LLM"),
@@ -179,6 +196,12 @@ def load_conf() -> _Config:
         top_k=resolved["RETRIEVAL"]["TOP_K"],
         rrf_top_k=resolved["RETRIEVAL"]["RRF_TOP_K"],
         rrf_k=resolved["RETRIEVAL"]["RRF_K"],
+    )
+    server = _ServerConfig(
+        host=resolved["SERVER"]["HOST"],
+        port=resolved["SERVER"]["PORT"],
+        token_ttl_seconds=resolved["SERVER"]["TOKEN_TTL_SECONDS"],
+        wait_timeout_seconds=resolved["SERVER"]["WAIT_TIMEOUT_SECONDS"],
     )
     logger.debug("Configuration loaded (project directory: %s)", proj_dir)
     prompt_templ_lst = _PromptTemplateList(
@@ -221,6 +244,7 @@ def load_conf() -> _Config:
         splitter=splitter,
         router=router,
         retrieval=retrieval,
+        server=server,
         prompt_templ_lst=prompt_templ_lst
     )
 

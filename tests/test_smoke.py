@@ -9,13 +9,15 @@ from pathlib import Path
 
 import pytest
 
+from ragsuite.core.types import Answer
+
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 
 # utilities.pdf needs PyMuPDF, which isn't installed yet (see TODO: fitz is the wrong package).
 LIBRARY_MODULES = sorted(
     ".".join(p.relative_to(SRC_DIR).with_suffix("").parts).removesuffix(".__init__")
     for p in (SRC_DIR / "ragsuite").rglob("*.py")
-    if p.name != "pdf.py" and "api" not in p.parts
+    if p.name != "pdf.py"
 )
 
 
@@ -37,17 +39,19 @@ def test_library_imports_without_side_effects(proj_dir):
     assert sorted(p.name for p in proj_dir.iterdir()) == before
 
 
-class FakeEngine:
-    def __init__(self):
+class FakeWorkspace:
+    def __init__(self, index_dir=None):
+        self.index_dir = index_dir
         self.queries = []
-        self.doc_retriever = self
+        self.added = []
 
-    def generate_answer(self, query):
+    def ask(self, query):
         self.queries.append(query)
-        return f"**answer** to {query}"
+        return Answer(text=f"**answer** to {query}", sources=[])
 
-    def add_docs(self, docs, do_split=False):
-        self.added = (docs, do_split)
+    def add_files(self, files):
+        self.added.append(dict(files))
+        return list(dict(files).values())
 
 
 def test_terminal_mode_answers_until_ctrl_c(monkeypatch, capsys):
@@ -61,11 +65,11 @@ def test_terminal_mode_answers_until_ctrl_c(monkeypatch, capsys):
             raise KeyboardInterrupt
 
     monkeypatch.setattr(builtins, "input", fake_input)
-    engine = FakeEngine()
+    workspace = FakeWorkspace()
 
-    app.run_terminal_mode(engine)
+    app.run_terminal_mode(workspace)
 
-    assert engine.queries == ["What is RAG?"]
+    assert workspace.queries == ["What is RAG?"]
     out = capsys.readouterr().out
     assert "answer" in out and "Exiting" in out
 
@@ -77,30 +81,14 @@ def app_cl(monkeypatch):
     return importlib.import_module("app_cl")
 
 
-def test_chainlit_uploads_cite_the_uploaded_name(app_cl, tmp_path):
-    stored = tmp_path / "3f2b-uuid.txt"
-    stored.write_text("uploaded text", encoding="utf-8")
+def test_chainlit_first_upload_opens_the_workspace_then_adds(app_cl, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_cl, "Workspace", FakeWorkspace)
+    index_dir = str(tmp_path / "idx")
 
-    [doc] = app_cl._load_uploads({str(stored): "notes.txt"})
+    workspace = app_cl._index_files({"/stored/1.txt": "a.txt"}, None, index_dir)
+    assert workspace.index_dir == index_dir
+    assert workspace.added == [{"/stored/1.txt": "a.txt"}]
 
-    assert doc.metadata["source"] == "notes.txt"
-
-
-def test_chainlit_first_upload_builds_the_engine_then_adds(app_cl, monkeypatch, tmp_path):
-    stored = tmp_path / "upload.txt"
-    stored.write_text("uploaded text", encoding="utf-8")
-    built = {}
-
-    def fake_build(docs, chroma_index_dir):
-        built.update(docs=docs, index_dir=chroma_index_dir)
-        return FakeEngine()
-
-    monkeypatch.setattr(app_cl, "build_rag_engine", fake_build)
-
-    engine = app_cl._index_files({str(stored): "a.txt"}, None, str(tmp_path / "idx"))
-    assert built["index_dir"] == str(tmp_path / "idx")
-    assert built["docs"][0].metadata["source"] == "a.txt"
-
-    same = app_cl._index_files({str(stored): "b.txt"}, engine, str(tmp_path / "idx"))
-    assert same is engine
-    assert engine.added[0][0].metadata["source"] == "b.txt" and engine.added[1] is True
+    same = app_cl._index_files({"/stored/2.txt": "b.txt"}, workspace, index_dir)
+    assert same is workspace
+    assert workspace.added[-1] == {"/stored/2.txt": "b.txt"}

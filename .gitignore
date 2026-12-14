@@ -15,6 +15,8 @@ chainlit.md
 *.log
 logs/
 sessions/
+apps/
+run/
 *.ipynb
 .vscode/
 .claudeignore

@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import NewType, List, Optional, Dict
 
+from langchain_core.documents import Document
+
 from ragsuite.utilities import err
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -13,6 +15,13 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 QueryStr = NewType("QueryStr", str)
 ResponseStr = NewType("ResponseStr", str)
+
+
+@dataclass(frozen=True)
+class Answer:
+    """The model's answer and the retrieved chunks it was given as context."""
+    text: ResponseStr
+    sources: List[Document]
 
 
 # * --------------- TRANSLATION ---------------

@@ -3,6 +3,8 @@
     "CHROMA_INDEX_DIR": "${CACHE_DIR}/chroma_index",
     "LOGS_DIR": "${PROJ_DIR}/logs",
     "SESSIONS_DIR": "${PROJ_DIR}/sessions",
+    "APPS_DIR": "${PROJ_DIR}/apps",
+    "RUN_DIR": "${PROJ_DIR}/run",
     "PROVIDERS": {
         "huggingface": {
             "BASE_URL": "https://router.huggingface.co/v1",
@@ -37,6 +39,12 @@
         "TOP_K": 4,
         "RRF_TOP_K": 5,
         "RRF_K": 60
+    },
+    "SERVER": {
+        "HOST": "127.0.0.1",
+        "PORT": 8080,
+        "TOKEN_TTL_SECONDS": 2592000,
+        "WAIT_TIMEOUT_SECONDS": 60
     },
     "PROMPT_TEMPLATES": {
         "SYSTEM": {

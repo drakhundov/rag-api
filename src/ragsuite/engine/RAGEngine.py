@@ -7,7 +7,7 @@ from langchain_core.prompts import PromptTemplate
 from ragsuite.core.config import load_conf
 from ragsuite.core.ports import Retriever, LLMClient
 from ragsuite.routing import HeuristicRouter
-from ragsuite.core.types import RRFConfig, QueryStr, QueryList, TranslationContext
+from ragsuite.core.types import Answer, RRFConfig, QueryStr, QueryList, TranslationContext
 from ragsuite.utilities import cli, docutils
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -37,8 +37,11 @@ class RAGEngine:
             self.hyde_max_tokens = conf.router.hyde_max_tokens
         self.rrf_conf = rrf_conf
 
-    def generate_answer(self, query: QueryStr, top_k: int | None = None) -> str:
+    def answer(self, query: QueryStr, top_k: int | None = None) -> Answer:
         """
+        Translates the query, retrieves for every translation, fuses the rankings and has the
+        model answer from the fused chunks, which are returned with the answer as its sources.
+
         Args:
             top_k:
                 documents retrieved per (translated) query. None uses RETRIEVAL.TOP_K.
@@ -59,7 +62,8 @@ class RAGEngine:
             docs.append(self.doc_retriever.retrieve(q, top_k=top_k))
         # Weed out the most relevant documents using Reciprocal Rank Fusion.
         ranked_docs: List[Document] = self.perform_rrf(docs)
-        return self.chat_model.generate(self.sys_prompt_template, query, ranked_docs)
+        text = self.chat_model.generate(self.sys_prompt_template, query, ranked_docs)
+        return Answer(text=text, sources=ranked_docs)
 
     @staticmethod
     def _doc_key(doc: Document) -> str:
