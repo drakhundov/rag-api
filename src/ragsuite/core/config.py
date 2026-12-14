@@ -2,7 +2,6 @@
 
 import json
 import logging
-import logging.handlers
 import os
 from dataclasses import dataclass
 from functools import lru_cache
@@ -109,27 +108,6 @@ class _Config:
         pass
 
 
-def _configure_logging(logs_dir: Path) -> None:
-    """
-    Attach a rotating file handler to the `ragsuite` logger namespace so every
-    `logging.getLogger(__name__)` call in the package (all named `ragsuite.*`)
-    propagates up and actually gets written somewhere.
-    """
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    ragsuite_logger = logging.getLogger("ragsuite")
-    if ragsuite_logger.handlers:
-        # Already configured (e.g. `load_conf` was reloaded after a cache clear).
-        return
-    ragsuite_logger.setLevel(logging.DEBUG)
-    handler = logging.handlers.RotatingFileHandler(
-        logs_dir / "ragsuite.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
-    )
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    )
-    ragsuite_logger.addHandler(handler)
-
-
 def _provider(settings: dict, section: str) -> _ProviderConfig:
     """Resolves `settings[section]["PROVIDER"]` to its entry under "PROVIDERS"."""
     name = settings[section]["PROVIDER"]
@@ -202,7 +180,6 @@ def load_conf() -> _Config:
         rrf_top_k=resolved["RETRIEVAL"]["RRF_TOP_K"],
         rrf_k=resolved["RETRIEVAL"]["RRF_K"],
     )
-    _configure_logging(paths.logs_dir)
     logger.debug("Configuration loaded (project directory: %s)", proj_dir)
     prompt_templ_lst = _PromptTemplateList(
         system=_PromptTemplateConfig(

@@ -43,7 +43,8 @@ def init_logs() -> logging.Logger:
     os.makedirs(LOGS_DIR, exist_ok=True)
     logging.basicConfig(
         level=logging.DEBUG,
-        format="%(asctime)s [%(levelname)s] %(message)s",
+        # The source (module logger, function, line) makes every line traceable to its code.
+        format="%(asctime)s [%(levelname)s] %(name)s:%(funcName)s:%(lineno)d: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
         handlers=[
             logging.FileHandler(
