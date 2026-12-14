@@ -1,6 +1,6 @@
 import json
 
-from ragsuite.store import SessionStore
+from ragsuite.store import JSONDiskStore, ServiceStore, SessionStore
 
 
 def test_session_is_stored_in_the_service_directory(proj_dir):
@@ -43,3 +43,11 @@ def test_record_non_serializable_returns_false():
     store = SessionStore(svc_id="test_svc")
 
     assert store.record({"v": object()}, session_id="sid") is False
+
+
+def test_session_store_is_a_service_store_under_the_sessions_directory(proj_dir):
+    store = SessionStore(svc_id="test_svc")
+
+    assert isinstance(store, ServiceStore) and isinstance(store, JSONDiskStore)
+    assert store.svc_id == "test_svc"
+    assert store.root == proj_dir / "sessions" / "test_svc"

@@ -1,74 +1,121 @@
 """
-Basic memory manager to store JSON files.
-SessionStore and CacheStore have a composition relationship with it.
+General store of JSON files under a root directory. ServiceStore (and through it SessionStore
+and CacheStore) inherit from it; other components (e.g. the API's AppStore) use it directly.
 
-— Dict --serialize--> JSON --stream--> filestore.json
-— filestore.json --stream--> JSON --deserialize--> Dict
+— Dict --serialize--> JSON --write--> <root>/<key>.json
+— <root>/<key>.json --read--> JSON --deserialize--> Dict
 
-Structure:
-    <base_dir>/
-        <service_id>/           # e.g. semantic-text-splitter/ or
-            <data_id>.json      # e.g. <doc_hash>.json ({"emb": [...], "splits": [...]})
+Keys are relative POSIX paths without the extension, so callers choose their own structure:
+
+    <root>/
+        <key>.json              # e.g. <doc_hash>.json
+        <dir>/<key>.json        # e.g. <app_id>/app.json
+
+Write modes:
+    "x": create only; writing an existing key raises FileExistsError and leaves the file as it was.
+    "w": overwrite; the file is replaced atomically, so a reader sees the old or the new content.
 """
 
 import json
 import logging
+import os
+import tempfile
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict
+from pathlib import Path, PurePosixPath
+from typing import Any, Dict, List
+
+from ragsuite.utilities import err
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+_MODES = ("x", "w")
+
 
 class JSONDiskStore:
-    def __init__(self, base_dir: str | Path, svc_id: str):
+    def __init__(self, root_dir: str | Path, mode: str = "x"):
         """
-        Initialized by each service individually.
-
-        * A service is a single component of the RAG pipeline (e.g., retriever, chunker).
-
-        svc_id: determines subfolder name reserved for the service.
-        """
-        self.svc_id = svc_id
-        self._dir = Path(base_dir) / self.svc_id
-        self._dir.mkdir(parents=True, exist_ok=True)
-
-    def construct_path(self, data_id: str) -> Path:
-        return self._dir / f"{data_id}.json"
-
-    def dump(self, data: Dict[str, Any], data_id: str | None = None):
-        """
-        Dumps the session data to a JSON file in the service's session directory.
+        Creates nothing on disk: directories are made when the first file is written into them.
 
         Args:
-            data: the data to dump
-            data_id: name of the JSON file to store data (if not provided, will be generated automatically)
+            root_dir:
+                directory every key is relative to.
+            mode:
+                default write mode of `dump` ("x" or "w", see the module docstring).
         """
-        if data_id is None:
-            # * If data_id is not provided, it generates a unique ID using the current
-            # * timestamp down to the microsecond to prevent collision overwrites.
-            data_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        self._check_mode(mode)
+        self.root = Path(root_dir)
+        self.mode = mode
 
-        # * Serialize fully in memory first: if the data contains a non-JSON-serializable
-        # * object, TypeError is raised here, before any file is created. Streaming with
-        # * json.dump() would leave a truncated, unreadable file behind (and mode "x"
-        # * would then block any retry for the same data_id).
-        payload = json.dumps(data, ensure_ascii=False, indent=4)
+    @staticmethod
+    def _check_mode(mode: str) -> None:
+        if mode not in _MODES:
+            err.log_and_raise(
+                logger, ValueError(f"Unknown write mode `{mode}`. Available: {', '.join(_MODES)}")
+            )
 
-        data_fpath = self.construct_path(data_id)
-        with open(data_fpath, "x", encoding="utf-8") as handle:
-            handle.write(payload)
+    def path(self, key: str) -> Path:
+        """The file a key is stored in. Keys must stay inside the root (no absolute paths, no "..")."""
+        parts = key.split("/")
+        if PurePosixPath(key).is_absolute() or any(part in ("", ".", "..") for part in parts):
+            err.log_and_raise(logger, ValueError(f"Invalid key `{key}`: must be a relative path inside the store"))
+        return self.root.joinpath(*parts).with_name(f"{parts[-1]}.json")
 
-    def load(self, data_id: str) -> Dict[str, Any]:
+    def dump(self, data: Dict[str, Any], key: str | None = None, mode: str | None = None) -> str:
         """
-        Loads data from a JSON file in the service's dedicated directory.
+        Writes `data` to the key's file.
 
         Args:
-            data_id: name of the JSON file to load
+            key:
+                where to store the data. None generates a unique one from the current timestamp
+                (down to the microsecond, so consecutive calls don't collide).
+            mode:
+                "x" or "w"; None uses the store's default mode.
         Returns:
-            Data in the Dict format
+            the key the data was stored under.
         """
-        data_fpath = self.construct_path(data_id)
-        with open(data_fpath, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-        return data
+        if mode is None:
+            mode = self.mode
+        self._check_mode(mode)
+        if key is None:
+            key = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        # Serialize fully in memory first: if the data contains a non-JSON-serializable object,
+        # TypeError is raised here, before any file is created. Streaming with json.dump() would
+        # leave a truncated, unreadable file behind (and mode "x" would then block any retry).
+        payload = json.dumps(data, ensure_ascii=False, indent=4)
+        path = self.path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if mode == "x":
+            with open(path, "x", encoding="utf-8") as handle:
+                handle.write(payload)
+        else:
+            # Written to a uniquely named file next to the target and renamed over it: the rename
+            # is atomic, and concurrent writers never share a temporary file.
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
+            ) as handle:
+                handle.write(payload)
+            os.replace(handle.name, path)
+        return key
+
+    def load(self, key: str) -> Dict[str, Any]:
+        """Raises FileNotFoundError for a missing key and json.JSONDecodeError for a corrupted file."""
+        with open(self.path(key), "r", encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def exists(self, key: str) -> bool:
+        return self.path(key).is_file()
+
+    def delete(self, key: str) -> None:
+        """Removes the key's file; a missing key is not an error."""
+        self.path(key).unlink(missing_ok=True)
+
+    def keys(self, subdir: str = "") -> List[str]:
+        """
+        Keys of the files directly in `subdir` ("" = the root), relative to the root and sorted;
+        an empty list if the directory doesn't exist.
+        """
+        directory = self.root.joinpath(*subdir.split("/")) if subdir else self.root
+        if not directory.is_dir():
+            return []
+        prefix = f"{subdir}/" if subdir else ""
+        return sorted(prefix + p.stem for p in directory.iterdir() if p.is_file() and p.suffix == ".json")
